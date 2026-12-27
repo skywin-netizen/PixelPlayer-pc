@@ -14,7 +14,7 @@ Grab `pixelplayer-pc.exe` (~7.8 MB, single file, no installer) from [Releases](h
 - **Tags and covers:** title, artist, album, track, year and duration from tags; covers from tags or `cover.jpg` / `folder.jpg` / `front.*`, cached in `%APPDATA%\PixelPlayerPC\covers`.
 - **Dynamic palette:** the whole UI adapts to the current cover's dominant hue (brand violet when idle).
 - **Screens:** Home (Your Mix, stats, Play/Shuffle, animated cover collage), Library (Songs / Albums / Artists, sorting, favorites), Search, Now Playing (wavy seek bar, shuffle, repeat, volume), Lyrics (tags or `.lrc`, synced/static), mini-player, settings.
-- **Formats:** MP3, FLAC, WAV, OGG/OGA (Vorbis), M4A/AAC, decoded without re-encoding.
+- **Formats:** MP3, FLAC, WAV, OGG/OGA (Vorbis), M4A/AAC, decoded without re-encoding. The container is detected from content, so an M4A/AAC file renamed to `.mp3` still scans and plays.
 
 ## Hotkeys
 
@@ -74,7 +74,7 @@ GPL-3.0-or-later (`LICENSE`), inherited from PixelPlayer. Design and original ic
 - **Теги и обложки:** название, исполнитель, альбом, номер трека, год и длительность из тегов; обложки из тегов или `cover.jpg` / `folder.jpg` / `front.*`, кэш в `%APPDATA%\PixelPlayerPC\covers`.
 - **Динамическая палитра:** интерфейс перестраивается под доминирующий оттенок текущей обложки (без трека — фирменный фиолетовый).
 - **Экраны:** Home (Your Mix, статистика, Play/Shuffle, коллаж обложек), Library (песни / альбомы / исполнители, сортировка, избранное), Search, Now Playing (волнистый прогресс, shuffle, repeat, громкость), Lyrics (теги или `.lrc`, синхронизация/статичный текст), мини-плеер, настройки.
-- **Форматы:** MP3, FLAC, WAV, OGG/OGA (Vorbis), M4A/AAC — без перекодирования.
+- **???????:** MP3, FLAC, WAV, OGG/OGA (Vorbis), M4A/AAC ? ??? ???????????????. ????????? ???????????? ?? ???????????, ??????? M4A/AAC-???? ? ??????????? `.mp3` ??? ????? ????????? ? ??????.
 
 ## Горячие клавиши
 

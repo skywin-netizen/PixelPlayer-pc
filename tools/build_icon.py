@@ -143,12 +143,6 @@ tile = Image.blend(tile, glow, 0.58)
 canvas = Image.new("RGBA", (N, N), (0, 0, 0, 0))
 canvas.paste(tile, (0, 0), SQ)
 
-# faint inner rim light on the squircle edge
-edge = Image.new("RGBA", (N, N), (255, 255, 255, 0))
-rim = ImageChops.difference(SQ, SQ.filter(ImageFilter.MinFilter(5))).point(lambda v: int(v * 0.15))
-edge.putalpha(rim)
-canvas = Image.alpha_composite(canvas, edge)
-
 # ── 4. artwork ───────────────────────────────────────────────────────────────
 # drop shadow under the blob
 sh = m_outer.filter(ImageFilter.GaussianBlur(20)).point(lambda v: int(v * 0.55))

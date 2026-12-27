@@ -156,7 +156,8 @@ pub fn parse_lrc(raw: &str) -> LyricsDoc {
 }
 
 fn embedded_lyrics(path: &Path) -> Option<String> {
-    let probe = lofty::probe::Probe::open(path).ok()?;
+    // Content first, same as library scanning: tolerate a wrong extension.
+    let probe = lofty::probe::Probe::open(path).ok()?.guess_file_type().ok()?;
     let tagged = probe.read().ok()?;
     for tag in tagged.tags() {
         if let Some(s) = tag.get_string(&ItemKey::Lyrics) {

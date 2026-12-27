@@ -41,7 +41,8 @@ fn non_empty(s: Option<std::borrow::Cow<'_, str>>) -> Option<String> {
 }
 
 fn read_song(path: &Path, covers: &Path, folder_art: &mut HashMap<PathBuf, Option<String>>) -> Option<Song> {
-    let probe = lofty::probe::Probe::open(path).ok()?;
+    // Content first: mislabeled containers (an MP4/AAC file named .mp3, etc.) must still parse.
+    let probe = lofty::probe::Probe::open(path).ok()?.guess_file_type().ok()?;
     let tagged = probe.read().ok()?;
     let props = tagged.properties();
     let tag = tagged.primary_tag().or_else(|| tagged.first_tag());
