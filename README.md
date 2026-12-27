@@ -8,7 +8,9 @@
 
 ## Запуск
 
-`target\release\pixelplayer-pc.exe`
+Готовый билд для Windows — в [релизах](https://github.com/viguvigu516p-netizen/PixelPlayer-pc/releases): скачайте `pixelplayer-pc.exe` и запустите, установка не нужна (один файл, около 7,8 МБ).
+
+После сборки из исходников: `target\release\pixelplayer-pc.exe`.
 
 На рабочем столе лежит ярлык **PixelPlayer**. Можно передать папку аргументом командной строки:
 
