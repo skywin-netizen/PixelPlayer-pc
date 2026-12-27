@@ -2,11 +2,11 @@
 
 A lightweight Windows desktop music player with PixelPlayer's Material 3 Expressive design. Built in Rust with `eframe`/`egui`, `rodio`/`symphonia` and `lofty`: low memory and CPU use, lossless-quality playback of FLAC, MP3, WAV, OGG and M4A/AAC.
 
-Repository: **https://github.com/viguvigu516p-netizen/PixelPlayer-pc** — a fork of the Android app [PixelPlayerHQ/PixelPlayer](https://github.com/PixelPlayerHQ/PixelPlayer), with the Android sources replaced by this PC port.
+Repository: **https://github.com/skywin-netizen/PixelPlayer-pc** — a fork of the Android app [PixelPlayerHQ/PixelPlayer](https://github.com/PixelPlayerHQ/PixelPlayer), with the Android sources replaced by this PC port.
 
 ## Download
 
-Grab `pixelplayer-pc.exe` (~7.8 MB, single file, no installer) from [Releases](https://github.com/viguvigu516p-netizen/PixelPlayer-pc/releases). On first launch click **Choose music folder** and select your music folder; settings and cache live in `%APPDATA%\PixelPlayerPC`. Optional CLI argument: `pixelplayer-pc.exe "D:\Music"`.
+Grab `pixelplayer-pc.exe` (~7.8 MB, single file, no installer) from [Releases](https://github.com/skywin-netizen/PixelPlayer-pc/releases). On first launch click **Choose music folder** and select your music folder; settings and cache live in `%APPDATA%\PixelPlayerPC`. Optional CLI argument: `pixelplayer-pc.exe "D:\Music"`.
 
 ## Features
 
@@ -49,7 +49,7 @@ Output: `target\release\pixelplayer-pc.exe` (~7.8 MB). `build.rs` embeds the Mat
 
 ## Contributors
 
-- **viguvigu516p-netizen** — fork owner and author of the PC version.
+- **skywin-netizen** — fork owner and author of the PC version.
 - **opencode/deepseek** — AI pair-programmer: Rust app architecture, Material 3 Expressive UI port to `egui`, audio engine, library/tags/covers, lyrics screen, icon and docs.
 
 ## License
@@ -62,11 +62,11 @@ GPL-3.0-or-later (`LICENSE`), inherited from PixelPlayer. Design and original ic
 
 Лёгкий настольный аудиоплеер для Windows в дизайне Material 3 Expressive от PixelPlayer. Написан на Rust (`eframe`/`egui`, `rodio`/`symphonia`, `lofty`): низкое потребление памяти и CPU, воспроизведение FLAC, MP3, WAV, OGG и M4A/AAC без потери качества.
 
-Репозиторий: **https://github.com/viguvigu516p-netizen/PixelPlayer-pc** — форк Android-приложения [PixelPlayerHQ/PixelPlayer](https://github.com/PixelPlayerHQ/PixelPlayer), в котором Android-исходники заменены на этот ПК-порт.
+Репозиторий: **https://github.com/skywin-netizen/PixelPlayer-pc** — форк Android-приложения [PixelPlayerHQ/PixelPlayer](https://github.com/PixelPlayerHQ/PixelPlayer), в котором Android-исходники заменены на этот ПК-порт.
 
 ## Скачать
 
-Возьмите `pixelplayer-pc.exe` (~7,8 МБ, один файл, установщик не нужен) в [релизах](https://github.com/viguvigu516p-netizen/PixelPlayer-pc/releases). При первом запуске нажмите **Choose music folder** и укажите папку с музыкой; настройки и кэш — в `%APPDATA%\PixelPlayerPC`. Аргумент командной строки: `pixelplayer-pc.exe "D:\Music"`.
+Возьмите `pixelplayer-pc.exe` (~7,8 МБ, один файл, установщик не нужен) в [релизах](https://github.com/skywin-netizen/PixelPlayer-pc/releases). При первом запуске нажмите **Choose music folder** и укажите папку с музыкой; настройки и кэш — в `%APPDATA%\PixelPlayerPC`. Аргумент командной строки: `pixelplayer-pc.exe "D:\Music"`.
 
 ## Возможности
 
@@ -109,7 +109,7 @@ cargo build --release
 
 ## Участники
 
-- **viguvigu516p-netizen** — владелец форка и автор ПК-версии.
+- **skywin-netizen** — владелец форка и автор ПК-версии.
 - **opencode/deepseek** — AI-соавтор: архитектура Rust-приложения, порт интерфейса Material 3 Expressive на `egui`, аудиодвижок, библиотека/теги/обложки, экран лирики, иконка и документация.
 
 ## Лицензия
