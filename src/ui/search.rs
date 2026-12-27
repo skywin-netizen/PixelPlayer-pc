@@ -60,8 +60,7 @@ impl PixelPlayer {
             edit_resp.request_focus();
         }
 
-        let mut list = Rect::from_min_max(pos2(rect.left(), field.bottom() + 16.0), rect.max);
-        list.max.y = (list.max.y - self.mini_reserve).max(list.min.y + 140.0);
+        let list = Rect::from_min_max(pos2(rect.left(), field.bottom() + 16.0), rect.max);
         let q = self.search_query.trim().to_lowercase();
 
         if q.is_empty() {
@@ -130,6 +129,7 @@ impl PixelPlayer {
         }
 
         let width = list.width() - 8.0;
+        let pad = self.mini_reserve;
         ui.allocate_new_ui(egui::UiBuilder::new().max_rect(list), |ui| {
             egui::ScrollArea::vertical()
                 .id_salt("search-results")
@@ -196,6 +196,8 @@ impl PixelPlayer {
                         self.draw_song_row(ui, row_rect, si, &song_order, i, lead, ("srchrow", i));
                     }
                     }
+                // Trailing pad lets the last result scroll clear of the floating mini-player.
+                ui.add_space(pad);
                 });
         });
         let _ = (WHITE, Color32::TRANSPARENT);

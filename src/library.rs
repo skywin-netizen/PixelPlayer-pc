@@ -2,10 +2,12 @@
 
 use crate::model::{covers_dir, Song};
 use lofty::prelude::*;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
-use std::time::UNIX_EPOCH;
+use std::sync::Arc;
+use std::time::{Duration, UNIX_EPOCH};
 
 pub const SUPPORTED_EXT: &[&str] = &["mp3", "flac", "wav", "ogg", "oga", "m4a", "aac"];
 
@@ -13,6 +15,146 @@ pub enum ScanEvent {
     Song(Song),
     Finished,
     Failed(String),
+}
+
+/// Incremental changes from the folder watcher.
+pub enum WatchMsg {
+    Upsert(Vec<Song>),
+    Remove(Vec<String>),
+}
+
+/// Artist/title/track guessed from a file name.
+pub struct NameGuess {
+    pub artist: String,
+    pub title: Option<String>,
+    pub track: Option<u32>,
+}
+
+fn split_dash(s: &str) -> Option<(String, String)> {
+    // "Artist - Title" and unicode dash variants (spaced or en/em dash unspaced).
+    const SEPS: &[&str] = &[" - ", " – ", " — ", " ‒ ", " ― ", "–", "—", "‒", "―"];
+    let mut best: Option<(usize, usize)> = None;
+    for sep in SEPS {
+        if let Some(pos) = s.find(sep) {
+            let cand = (pos, sep.len());
+            if best.map(|(p, _)| pos < p).unwrap_or(true) {
+                best = Some(cand);
+            }
+        }
+    }
+    let (pos, len) = best?;
+    let left = s[..pos].trim();
+    let right = s[pos + len..].trim();
+    if left.is_empty() || right.is_empty() {
+        return None;
+    }
+    Some((left.to_owned(), right.to_owned()))
+}
+
+fn split_pipe(s: &str) -> Option<(String, String)> {
+    let pos = s.find('|')?;
+    let left = s[..pos].trim();
+    let right = s[pos + 1..].trim();
+    if left.is_empty() || right.is_empty() {
+        return None;
+    }
+    Some((left.to_owned(), right.to_owned()))
+}
+
+fn split_bracket_prefix(s: &str) -> Option<(String, String)> {
+    let open = s.chars().next()?;
+    let close = match open {
+        '[' => ']',
+        '(' => ')',
+        _ => return None,
+    };
+    let end = s[1..].find(close)? + 1;
+    let artist = s[1..end].trim();
+    let rest = s[end + 1..].trim_start_matches(|c: char| {
+        c.is_whitespace() || matches!(c, '-' | '–' | '—' | ':' | '|' | '~' | '/' | '•')
+    }).trim();
+    if artist.is_empty() || rest.is_empty() {
+        return None;
+    }
+    Some((artist.to_owned(), rest.to_owned()))
+}
+
+/// Strip a leading track number: `01. `, `01) `, `[01] `, `(01) `, `01 - `.
+fn strip_track_prefix(s: &str) -> Option<(u32, String)> {
+    let bytes = s.as_bytes();
+    if bytes.is_empty() {
+        return None;
+    }
+    // bracketed number: [01] / (01)
+    if matches!(bytes[0], b'[' | b'(') {
+        let close = if bytes[0] == b'[' { b']' } else { b')' };
+        if let Some(rel) = bytes[1..].iter().position(|&b| b == close) {
+            let end = rel + 1;
+            let digits = s[1..end].trim();
+            if !digits.is_empty() && digits.len() <= 3 && digits.bytes().all(|b| b.is_ascii_digit()) {
+                let n: u32 = digits.parse().ok()?;
+                let rest = s[end + 1..].trim_start_matches(|c: char| c.is_whitespace() || matches!(c, '.' | ')' | ':' | '-' | '–' | '—')).trim();
+                if n > 0 && !rest.is_empty() {
+                    return Some((n, rest.to_owned()));
+                }
+            }
+        }
+        return None;
+    }
+    let dlen = bytes.iter().take(4).take_while(|b| b.is_ascii_digit()).count();
+    if dlen == 0 || dlen > 3 {
+        return None;
+    }
+    let n: u32 = s[..dlen].parse().ok()?;
+    if n == 0 {
+        return None;
+    }
+    let tail = &s[dlen..];
+    let rest = if let Some(r) = tail.strip_prefix('.').or_else(|| tail.strip_prefix(')')).or_else(|| tail.strip_prefix(':')) {
+        r.trim()
+    } else if let Some(r) = tail.strip_prefix(" - ").or_else(|| tail.strip_prefix(" – ")).or_else(|| tail.strip_prefix(" — ")) {
+        r.trim()
+    } else {
+        return None;
+    };
+    if rest.is_empty() {
+        return None;
+    }
+    Some((n, rest.to_owned()))
+}
+
+/// Five file-name patterns recognised when the artist tag is missing:
+/// 1. `Artist - Title` (spaced hyphen)
+/// 2. `Artist – Title` / `Artist — Title` (en/em dash, spaced or not)
+/// 3. `Artist | Title`
+/// 4. `[Artist] Title` / `(Artist) Title`
+/// 5. `01. Artist - Title`, `01 - Artist - Title`, `01) Artist - Title`, `[01] Artist - Title`
+pub fn guess_from_filename(stem: &str) -> Option<NameGuess> {
+    let s = stem.trim();
+    if s.is_empty() {
+        return None;
+    }
+    // 5. Numbered files: strip the track number, then apply the separator rules to the rest.
+    if let Some((num, rest)) = strip_track_prefix(s) {
+        if let Some((a, t)) = split_dash(&rest).or_else(|| split_pipe(&rest)) {
+            return Some(NameGuess { artist: a, title: Some(t), track: Some(num) });
+        }
+        // "01 - Title" has no artist field: do not mistake the number for an artist.
+        return None;
+    }
+    // 4. Bracketed artist prefix.
+    if let Some((a, t)) = split_bracket_prefix(s) {
+        return Some(NameGuess { artist: a, title: Some(t), track: None });
+    }
+    // 3. Pipe separator.
+    if let Some((a, t)) = split_pipe(s) {
+        return Some(NameGuess { artist: a, title: Some(t), track: None });
+    }
+    // 1 + 2. Dash separators.
+    if let Some((a, t)) = split_dash(s) {
+        return Some(NameGuess { artist: a, title: Some(t), track: None });
+    }
+    None
 }
 
 pub fn hash_bytes(bytes: &[u8]) -> String {
@@ -88,6 +230,27 @@ fn read_song(path: &Path, covers: &Path, folder_art: &mut HashMap<PathBuf, Optio
         }
     }
 
+    if artist
+        .as_deref()
+        .map(|a| a.eq_ignore_ascii_case("unknown artist") || a.eq_ignore_ascii_case("unknown"))
+        .unwrap_or(false)
+    {
+        artist = None;
+    }
+    // No artist tag: try the five file-name patterns before falling back to "Unknown Artist".
+    let guess = if artist.is_none() { guess_from_filename(&stem) } else { None };
+    if let Some(g) = &guess {
+        if track.is_none() {
+            track = g.track;
+        }
+    }
+    let artist_final = artist
+        .or_else(|| guess.as_ref().map(|g| g.artist.clone()))
+        .unwrap_or_else(|| "Unknown Artist".into());
+    let title_final = title
+        .or_else(|| guess.and_then(|g| g.title))
+        .unwrap_or(stem);
+
     if cover.is_none() {
         let dir = path.parent().unwrap_or(Path::new(".")).to_path_buf();
         let cached = folder_art.entry(dir.clone()).or_insert_with(|| {
@@ -134,10 +297,10 @@ fn read_song(path: &Path, covers: &Path, folder_art: &mut HashMap<PathBuf, Optio
         if bytes_per_sec > 0.0 {
             return Some(Song {
                 path: path.to_string_lossy().to_string(),
-                title: title.unwrap_or(stem),
-                artist: artist.unwrap_or_else(|| "Unknown Artist".into()),
+                title: title_final,
+                artist: artist_final.clone(),
                 album: album.unwrap_or_else(|| "Unknown Album".into()),
-                album_artist: album_artist.unwrap_or_default(),
+                album_artist: album_artist.unwrap_or_else(|| artist_final.clone()),
                 track,
                 year,
                 duration: size as f64 / bytes_per_sec,
@@ -152,10 +315,9 @@ fn read_song(path: &Path, covers: &Path, folder_art: &mut HashMap<PathBuf, Optio
         }
     }
 
-    let artist_final = artist.unwrap_or_else(|| "Unknown Artist".into());
     Some(Song {
         path: path.to_string_lossy().to_string(),
-        title: title.unwrap_or(stem),
+        title: title_final,
         artist: artist_final.clone(),
         album: album.unwrap_or_else(|| "Unknown Album".into()),
         album_artist: album_artist.unwrap_or(artist_final),
@@ -240,4 +402,171 @@ pub fn spawn_scan(folder: PathBuf, ctx: eframe::egui::Context) -> Receiver<ScanE
         ctx.request_repaint();
     });
     rx
+}
+
+fn stamp_map(folder: &Path) -> BTreeMap<PathBuf, (u64, u64)> {
+    let mut files = Vec::new();
+    walk(folder, &mut files, 0);
+    let mut map = BTreeMap::new();
+    for p in files {
+        if let Ok(m) = std::fs::metadata(&p) {
+            let modified = m
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .map(|d| d.as_nanos() as u64)
+                .unwrap_or(0);
+            map.insert(p, (m.len(), modified));
+        }
+    }
+    map
+}
+
+/// Cheap polling folder watcher (extension checks only, no tag parsing until something changes).
+/// Polls twice a second, waits until the folder snapshot is stable for one full tick (so files
+/// still being copied are not read half-written), then reads only the added/modified tracks and
+/// reports removed ones. Failed reads stay out of the known snapshot and are retried.
+pub fn spawn_watch(
+    folder: PathBuf,
+    known: Vec<(String, u64, u64)>,
+    stop: Arc<AtomicBool>,
+    ctx: eframe::egui::Context,
+) -> Receiver<WatchMsg> {
+    let (tx, rx) = channel();
+    std::thread::spawn(move || {
+        let mut known: BTreeMap<PathBuf, (u64, u64)> = known
+            .into_iter()
+            .map(|(p, size, modified)| (PathBuf::from(p), (size, modified)))
+            .collect();
+        let mut last_seen: Option<BTreeMap<PathBuf, (u64, u64)>> = None;
+        let covers = covers_dir();
+        while !stop.load(Ordering::Relaxed) {
+            std::thread::sleep(Duration::from_millis(500));
+            if stop.load(Ordering::Relaxed) {
+                break;
+            }
+            let cur = stamp_map(&folder);
+            let stable = last_seen.as_ref().map(|prev| *prev == cur).unwrap_or(false);
+            last_seen = Some(cur.clone());
+            if !stable || cur == known {
+                continue;
+            }
+            let removed: Vec<String> = known
+                .keys()
+                .filter(|p| !cur.contains_key(*p))
+                .map(|p| p.to_string_lossy().to_string())
+                .collect();
+            let changed: Vec<PathBuf> = cur
+                .iter()
+                .filter(|(p, st)| known.get(*p) != Some(*st))
+                .map(|(p, _)| p.clone())
+                .collect();
+            let mut songs = Vec::new();
+            let mut folder_art = HashMap::new();
+            for p in &changed {
+                // Unreadable files are recorded in `known` with their stamp so a broken file is
+                // not re-probed every tick; touching/copying it again changes the stamp -> retry.
+                if let Some(s) = read_song(p, &covers, &mut folder_art) {
+                    songs.push(s);
+                }
+            }
+            if !removed.is_empty() && tx.send(WatchMsg::Remove(removed)).is_err() {
+                break;
+            }
+            if !songs.is_empty() && tx.send(WatchMsg::Upsert(songs)).is_err() {
+                break;
+            }
+            known = cur;
+            ctx.request_repaint();
+        }
+    });
+    rx
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn guess(s: &str) -> Option<(String, Option<String>, Option<u32>)> {
+        guess_from_filename(s).map(|g| (g.artist, g.title, g.track))
+    }
+
+    #[test]
+    fn guesses_artist_from_five_filename_patterns() {
+        // 1. spaced hyphen
+        assert_eq!(guess("Linkin Park - Numb"), Some(("Linkin Park".into(), Some("Numb".into()), None)));
+        assert_eq!(guess("Jay-Z - Empire State of Mind"), Some(("Jay-Z".into(), Some("Empire State of Mind".into()), None)));
+        // 2. en / em dash
+        assert_eq!(guess("Daft Punk – Instant Crush"), Some(("Daft Punk".into(), Some("Instant Crush".into()), None)));
+        assert_eq!(guess("Nirvana — Lithium"), Some(("Nirvana".into(), Some("Lithium".into()), None)));
+        assert_eq!(guess("Queen—Bohemian Rhapsody"), Some(("Queen".into(), Some("Bohemian Rhapsody".into()), None)));
+        // 3. pipe
+        assert_eq!(guess("The Weeknd | Blinding Lights"), Some(("The Weeknd".into(), Some("Blinding Lights".into()), None)));
+        // 4. brackets
+        assert_eq!(guess("[Eminem] Lose Yourself"), Some(("Eminem".into(), Some("Lose Yourself".into()), None)));
+        assert_eq!(guess("(Muse) Hysteria"), Some(("Muse".into(), Some("Hysteria".into()), None)));
+        // 5. numbered
+        assert_eq!(guess("01. Radiohead - Creep"), Some(("Radiohead".into(), Some("Creep".into()), Some(1))));
+        assert_eq!(guess("07 - System of a Down - Chop Suey!"), Some(("System of a Down".into(), Some("Chop Suey!".into()), Some(7))));
+        assert_eq!(guess("12) Tool - Schism"), Some(("Tool".into(), Some("Schism".into()), Some(12))));
+        // no artist pattern
+        assert_eq!(guess("T-Pain Buy U a Drank"), None);
+        assert_eq!(guess("just a title"), None);
+        assert_eq!(guess("01 - Just a title"), None);
+    }
+
+    fn write_wav(path: &Path) {
+        let sr: u32 = 8000;
+        let data_len: u32 = sr; // 8000 bytes: 4000 samples mono 16-bit
+        let mut d = Vec::with_capacity(44 + data_len as usize);
+        d.extend_from_slice(b"RIFF");
+        d.extend_from_slice(&(36 + data_len).to_le_bytes());
+        d.extend_from_slice(b"WAVEfmt ");
+        d.extend_from_slice(&16u32.to_le_bytes());
+        d.extend_from_slice(&1u16.to_le_bytes());
+        d.extend_from_slice(&1u16.to_le_bytes());
+        d.extend_from_slice(&sr.to_le_bytes());
+        d.extend_from_slice(&(sr * 2).to_le_bytes());
+        d.extend_from_slice(&2u16.to_le_bytes());
+        d.extend_from_slice(&16u16.to_le_bytes());
+        d.extend_from_slice(b"data");
+        d.extend_from_slice(&data_len.to_le_bytes());
+        d.resize(44 + data_len as usize, 0);
+        std::fs::write(path, d).unwrap();
+    }
+
+    #[test]
+    fn watcher_reports_added_and_removed_tracks() {
+        let dir = std::env::temp_dir().join(format!("ppc_watch_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let stop = Arc::new(AtomicBool::new(false));
+        let rx = spawn_watch(dir.clone(), Vec::new(), stop.clone(), eframe::egui::Context::default());
+        std::thread::sleep(Duration::from_millis(700));
+        let path = dir.join("Test Artist - Test Song.wav");
+        write_wav(&path);
+        let pstr = path.to_string_lossy().to_string();
+        let deadline = std::time::Instant::now() + Duration::from_secs(8);
+        let mut added: Option<Song> = None;
+        while std::time::Instant::now() < deadline && added.is_none() {
+            if let Ok(WatchMsg::Upsert(songs)) = rx.recv_timeout(Duration::from_millis(250)) {
+                added = songs.into_iter().find(|s| s.path == pstr);
+            }
+        }
+        let song = added.expect("added track should be reported");
+        assert_eq!(song.artist, "Test Artist");
+        assert_eq!(song.title, "Test Song");
+
+        std::fs::remove_file(&path).unwrap();
+        let deadline = std::time::Instant::now() + Duration::from_secs(8);
+        let mut removed = false;
+        while std::time::Instant::now() < deadline && !removed {
+            if let Ok(WatchMsg::Remove(paths)) = rx.recv_timeout(Duration::from_millis(250)) {
+                removed = paths.iter().any(|p| p == &pstr);
+            }
+        }
+        stop.store(true, Ordering::Relaxed);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(removed, "removed track should be reported");
+    }
 }

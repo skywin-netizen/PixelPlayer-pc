@@ -10,7 +10,9 @@ use eframe::egui::{self, Context, TextureHandle, TextureOptions};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Receiver;
+use std::sync::Arc;
 use std::time::Instant;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -63,6 +65,8 @@ pub struct PixelPlayer {
     pub scan_found: usize,
     pub pending_restore: Option<String>,
     pub need_cache_save: bool,
+    pub watch_rx: Option<Receiver<crate::library::WatchMsg>>,
+    pub watch_stop: Option<Arc<AtomicBool>>,
 
     pub audio: Option<AudioEngine>,
     pub audio_err: Option<String>,
@@ -181,6 +185,8 @@ impl PixelPlayer {
             scan_found: 0,
             pending_restore: None,
             need_cache_save: false,
+            watch_rx: None,
+            watch_stop: None,
             audio,
             audio_err,
             now: None,
@@ -240,6 +246,7 @@ impl PixelPlayer {
 
     pub fn start_scan(&mut self, ctx: &Context) {
         let Some(folder) = self.settings.music_folder.clone() else { return };
+        self.stop_watch();
         self.pending_restore = self.current_song().map(|s| s.path.clone());
         self.scanning = true;
         self.scan_found = 0;
@@ -258,7 +265,7 @@ impl PixelPlayer {
         self.start_scan(ctx);
     }
 
-    fn poll_scan(&mut self, _ctx: &Context) {
+    fn poll_scan(&mut self, ctx: &Context) {
         let mut events = Vec::new();
         if let Some(rx) = &self.scan_rx {
             while let Ok(ev) = rx.try_recv() {
@@ -282,13 +289,13 @@ impl PixelPlayer {
                 crate::library::ScanEvent::Finished => {
                     self.scanning = false;
                     self.scan_rx = None;
-                    self.finish_scan();
+                    self.finish_scan(ctx);
                 }
             }
         }
     }
 
-    fn finish_scan(&mut self) {
+    fn finish_scan(&mut self, ctx: &Context) {
         self.lib.rebuild();
         if let Some(path) = self.pending_restore.take() {
             if let Some(idx) = self.lib.index_of_path(&path) {
@@ -301,6 +308,134 @@ impl PixelPlayer {
                 self.qpos = 0;
             }
         }
+        self.need_cache_save = true;
+        self.start_watch(ctx);
+    }
+
+    fn stop_watch(&mut self) {
+        if let Some(flag) = self.watch_stop.take() {
+            flag.store(true, Ordering::Relaxed);
+        }
+        self.watch_rx = None;
+    }
+
+    fn start_watch(&mut self, ctx: &Context) {
+        self.stop_watch();
+        let Some(folder) = self.settings.music_folder.clone() else { return };
+        let known = self
+            .lib
+            .songs
+            .iter()
+            .map(|s| (s.path.clone(), s.size, s.modified))
+            .collect();
+        let stop = Arc::new(AtomicBool::new(false));
+        let rx = crate::library::spawn_watch(PathBuf::from(folder), known, stop.clone(), ctx.clone());
+        self.watch_stop = Some(stop);
+        self.watch_rx = Some(rx);
+    }
+
+    /// Apply incremental folder-watch changes without a full rescan or UI reset.
+    fn poll_watch(&mut self, _ctx: &Context) {
+        let mut msgs = Vec::new();
+        if let Some(rx) = &self.watch_rx {
+            while let Ok(m) = rx.try_recv() {
+                msgs.push(m);
+                if msgs.len() >= 128 {
+                    break;
+                }
+            }
+        }
+        if msgs.is_empty() {
+            return;
+        }
+        let cur_path = self.current_song().map(|s| s.path.clone());
+        let queue_paths: Vec<String> = self
+            .queue
+            .iter()
+            .filter_map(|&i| self.lib.songs.get(i).map(|s| s.path.clone()))
+            .collect();
+        let qpos_path = self
+            .queue
+            .get(self.qpos)
+            .and_then(|&i| self.lib.songs.get(i))
+            .map(|s| s.path.clone());
+        let album_key = self
+            .album_open
+            .and_then(|i| self.lib.albums.get(i))
+            .map(|a| (a.artist.to_lowercase(), a.title.to_lowercase()));
+        let artist_key = self
+            .artist_open
+            .and_then(|i| self.lib.artists.get(i))
+            .map(|a| a.name.to_lowercase());
+
+        let mut changed = false;
+        for m in msgs {
+            match m {
+                crate::library::WatchMsg::Upsert(songs) => {
+                    for song in songs {
+                        if let Some(existing) = self.lib.songs.iter_mut().find(|s| s.path == song.path) {
+                            *existing = song;
+                        } else {
+                            self.lib.songs.push(song);
+                        }
+                        changed = true;
+                    }
+                }
+                crate::library::WatchMsg::Remove(paths) => {
+                    for p in paths {
+                        let before = self.lib.songs.len();
+                        self.lib.songs.retain(|s| s.path != p);
+                        if self.lib.songs.len() != before {
+                            changed = true;
+                        }
+                    }
+                }
+            }
+        }
+        if !changed {
+            return;
+        }
+        self.lib.rebuild();
+        self.menu = None;
+        self.album_open = album_key.and_then(|(ar, ti)| {
+            self.lib
+                .albums
+                .iter()
+                .position(|a| a.artist.to_lowercase() == ar && a.title.to_lowercase() == ti)
+        });
+        self.artist_open = artist_key.and_then(|n| {
+            self.lib
+                .artists
+                .iter()
+                .position(|a| a.name.to_lowercase() == n)
+        });
+
+        // Keep playback and queue aimed at the same files after re-sorting / removals.
+        if let Some(p) = &cur_path {
+            self.now = self.lib.index_of_path(p);
+            if self.now.is_none() {
+                // The playing file was removed from the folder: stop cleanly.
+                if let Some(e) = &self.audio {
+                    e.stop();
+                }
+                self.playing = false;
+                self.position = 0.0;
+                self.duration = 0.0;
+                self.drag_pos = None;
+                self.fail_streak = 0;
+            }
+        }
+        let mut new_queue: Vec<usize> = Vec::with_capacity(queue_paths.len());
+        for p in &queue_paths {
+            if let Some(i) = self.lib.index_of_path(p) {
+                new_queue.push(i);
+            }
+        }
+        self.qpos = qpos_path
+            .as_deref()
+            .and_then(|p| new_queue.iter().position(|&i| self.lib.songs[i].path == p))
+            .unwrap_or(0);
+        self.queue = new_queue;
         self.need_cache_save = true;
     }
 
@@ -937,6 +1072,7 @@ impl PixelPlayer {
         self.frame_time = ctx.input(|i| i.time);
         self.last_frame = Instant::now();
         self.poll_scan(ctx);
+        self.poll_watch(ctx);
         self.poll_covers(ctx);
         self.poll_audio(ctx);
         self.update_scheme_for_current();

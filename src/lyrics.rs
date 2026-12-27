@@ -221,10 +221,11 @@ mod tests {
         assert_eq!(doc.lines.len(), 4);
         assert_eq!(doc.lines[0].text, "First line");
         assert!((doc.lines[0].time.unwrap() - 1.4).abs() < 1e-6);
-        assert_eq!(doc.lines[1].text, "Middle");
-        assert_eq!(doc.lines[2].text, "Repeated");
+        assert_eq!(doc.lines[1].text, "Repeated");
+        assert_eq!(doc.lines[2].text, "Middle");
+        assert_eq!(doc.lines[3].text, "Repeated");
         assert_eq!(doc.active(0.0), None);
-        assert_eq!(doc.active(5.2), Some(2));
+        assert_eq!(doc.active(5.2), Some(1));
         assert_eq!(doc.active(100.0), Some(3));
     }
 

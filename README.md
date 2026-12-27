@@ -6,12 +6,14 @@ Repository: **https://github.com/skywin-netizen/PixelPlayer-pc** — a fork of t
 
 ## Download
 
-Grab `pixelplayer-pc.exe` (~7.8 MB, single file, no installer) from [Releases](https://github.com/skywin-netizen/PixelPlayer-pc/releases). On first launch click **Choose music folder** and select your music folder; settings and cache live in `%APPDATA%\PixelPlayerPC`. Optional CLI argument: `pixelplayer-pc.exe "D:\Music"`.
+Grab `pixelplayer-pc.exe` (~7.8 MB, single file, no installer) from [Releases](https://github.com/skywin-netizen/PixelPlayer-pc/releases). Releases stay in beta until 1.0. On first launch click **Choose music folder** and select your music folder; settings and cache live in `%APPDATA%\PixelPlayerPC`. Optional CLI argument: `pixelplayer-pc.exe "D:\Music"`.
 
 ## Features
 
 - **Chosen folder only:** scans subfolders of the selected folder (up to 16 levels), skipping system and dot-folders.
+- **Live folder watch:** files added, changed or removed in the music folder show up in the library within a second — no restart or rescan, and playback keeps going.
 - **Tags and covers:** title, artist, album, track, year and duration from tags; covers from tags or `cover.jpg` / `folder.jpg` / `front.*`, cached in `%APPDATA%\PixelPlayerPC\covers`.
+- **Artist from filename:** when the artist tag is missing, five filename patterns are recognised: `Artist - Title`, `Artist – Title` / `Artist — Title`, `Artist | Title`, `[Artist] Title` / `(Artist) Title`, and numbered `01. Artist - Title` / `01 - Artist - Title`.
 - **Dynamic palette:** the whole UI adapts to the current cover's dominant hue (brand violet when idle).
 - **Screens:** Home (Your Mix, stats, Play/Shuffle, animated cover collage), Library (Songs / Albums / Artists, sorting, favorites), Search, Now Playing (wavy seek bar, shuffle, repeat, volume), Lyrics (tags or `.lrc`, synced/static), mini-player, settings.
 - **Formats:** MP3, FLAC, WAV, OGG/OGA (Vorbis), M4A/AAC, decoded without re-encoding. The container is detected from content, so an M4A/AAC file renamed to `.mp3` still scans and plays.
@@ -66,15 +68,17 @@ GPL-3.0-or-later (`LICENSE`), inherited from PixelPlayer. Design and original ic
 
 ## Скачать
 
-Возьмите `pixelplayer-pc.exe` (~7,8 МБ, один файл, установщик не нужен) в [релизах](https://github.com/skywin-netizen/PixelPlayer-pc/releases). При первом запуске нажмите **Choose music folder** и укажите папку с музыкой; настройки и кэш — в `%APPDATA%\PixelPlayerPC`. Аргумент командной строки: `pixelplayer-pc.exe "D:\Music"`.
+Возьмите `pixelplayer-pc.exe` (~7,8 МБ, один файл, установщик не нужен) в [релизах](https://github.com/skywin-netizen/PixelPlayer-pc/releases). Релизы остаются бетками до версии 1.0. При первом запуске нажмите **Choose music folder** и укажите папку с музыкой; настройки и кэш — в `%APPDATA%\PixelPlayerPC`. Аргумент командной строки: `pixelplayer-pc.exe "D:\Music"`.
 
 ## Возможности
 
 - **Только выбранная папка:** сканируются вложенные папки выбранной (до 16 уровней), системные и скрытые папки с точкой пропускаются.
+- **Автообновление:** добавленные, изменённые и удалённые файлы в папке музыки появляются в библиотеке в течение секунды — без перезапуска и пересканирования, воспроизведение не прерывается.
 - **Теги и обложки:** название, исполнитель, альбом, номер трека, год и длительность из тегов; обложки из тегов или `cover.jpg` / `folder.jpg` / `front.*`, кэш в `%APPDATA%\PixelPlayerPC\covers`.
+- **Исполнитель из имени файла:** если тег исполнителя пуст, распознаются пять шаблонов: `Artist - Title`, `Artist – Title` / `Artist — Title`, `Artist | Title`, `[Artist] Title` / `(Artist) Title` и нумерованные `01. Artist - Title` / `01 - Artist - Title`.
 - **Динамическая палитра:** интерфейс перестраивается под доминирующий оттенок текущей обложки (без трека — фирменный фиолетовый).
 - **Экраны:** Home (Your Mix, статистика, Play/Shuffle, коллаж обложек), Library (песни / альбомы / исполнители, сортировка, избранное), Search, Now Playing (волнистый прогресс, shuffle, repeat, громкость), Lyrics (теги или `.lrc`, синхронизация/статичный текст), мини-плеер, настройки.
-- **???????:** MP3, FLAC, WAV, OGG/OGA (Vorbis), M4A/AAC ? ??? ???????????????. ????????? ???????????? ?? ???????????, ??????? M4A/AAC-???? ? ??????????? `.mp3` ??? ????? ????????? ? ??????.
+- **Форматы:** MP3, FLAC, WAV, OGG/OGA (Vorbis), M4A/AAC без перекодирования. Контейнер определяется по содержимому, поэтому M4A/AAC-файл с расширением `.mp3` всё равно сканируется и играет.
 
 ## Горячие клавиши
 

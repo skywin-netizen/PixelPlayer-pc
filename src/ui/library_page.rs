@@ -125,8 +125,7 @@ impl PixelPlayer {
         }
         toolbar_right = toolbar_right.max(sh_r.right() + 8.0);
 
-        let mut list = Rect::from_min_max(pos2(inner.left(), inner.top() + 46.0 + 10.0), inner.max);
-        list.max.y = (list.max.y - self.mini_reserve).max(list.min.y + ROW_H);
+        let list = Rect::from_min_max(pos2(inner.left(), inner.top() + 46.0 + 10.0), inner.max);
         match self.lib_tab {
             LibTab::Songs => {
                 let order = self.sorted_indices();
@@ -151,24 +150,12 @@ impl PixelPlayer {
     }
 
     pub fn draw_song_rows(&mut self, ui: &mut Ui, list: Rect, order: Vec<usize>, salt: impl std::hash::Hash + Clone) {
-        let count = order.len();
-        let width = list.width();
         let order_for_rows = order.clone();
-        ui.allocate_new_ui(egui::UiBuilder::new().max_rect(list), |ui| {
-            egui::ScrollArea::vertical()
-                .id_salt(("songrows", salt.clone()))
-                .auto_shrink([false, false])
-                .max_width(width)
-                .show_rows(ui, ROW_H, count, |ui, range| {
-                    ui.spacing_mut().item_spacing.y = 0.0;
-                    ui.set_width(width);
-                    for i in range {
-                        let (row_rect, _) = ui.allocate_exact_size(vec2(width, ROW_H), Sense::hover());
-                        let idx = order_for_rows[i];
-                        let lead = RowLead::Cover(self.lib.songs[idx].cover.clone());
-                        self.draw_song_row(ui, row_rect, idx, &order_for_rows, i, lead, ("row", salt.clone(), i));
-                    }
-                });
+        let pad = self.mini_reserve;
+        virtual_list(ui, list, ("songrows", salt.clone()), ROW_H, order.len(), pad, |ui, row_rect, i| {
+            let idx = order_for_rows[i];
+            let lead = RowLead::Cover(self.lib.songs[idx].cover.clone());
+            self.draw_song_row(ui, row_rect, idx, &order_for_rows, i, lead, ("row", salt.clone(), i));
         });
     }
 
@@ -275,6 +262,7 @@ impl PixelPlayer {
             return;
         }
         let width = list.width();
+        let pad = self.mini_reserve;
         ui.allocate_new_ui(egui::UiBuilder::new().max_rect(list), |ui| {
         egui::ScrollArea::vertical()
             .id_salt("album-grid")
@@ -299,6 +287,7 @@ impl PixelPlayer {
                         self.draw_album_cell(ui, cell, ai, cover);
                     }
                 }
+                ui.add_space(pad);
             });
         });
     }
@@ -384,28 +373,17 @@ impl PixelPlayer {
             self.play_from(&ctx, album.songs.clone(), 0);
         }
 
-        let mut list = Rect::from_min_max(pos2(inner.left(), inner.top() + cover_side + 16.0), inner.max);
-        list.max.y = (list.max.y - self.mini_reserve).max(list.min.y + ROW_H);
+        let list = Rect::from_min_max(pos2(inner.left(), inner.top() + cover_side + 16.0), inner.max);
         let mut numbered: Vec<(usize, u32)> = Vec::new();
         for (i, &si) in album.songs.iter().enumerate() {
             let n = self.lib.songs.get(si).and_then(|s| s.track).unwrap_or(i as u32 + 1);
             numbered.push((si, n));
         }
         let order: Vec<usize> = numbered.iter().map(|(i, _)| *i).collect();
-        let width = list.width();
-        ui.allocate_new_ui(egui::UiBuilder::new().max_rect(list), |ui| {
-            egui::ScrollArea::vertical()
-                .id_salt(("album-detail", ai))
-                .auto_shrink([false, false])
-                .show_rows(ui, ROW_H, order.len(), |ui, range| {
-                    ui.spacing_mut().item_spacing.y = 0.0;
-                    ui.set_width(width);
-                    for i in range {
-                        let (row_rect, _) = ui.allocate_exact_size(vec2(width, ROW_H), Sense::hover());
-                        let (si, n) = numbered[i];
-                        self.draw_song_row(ui, row_rect, si, &order, i, RowLead::Number(n), ("albumrow", ai, i));
-                    }
-                });
+        let pad = self.mini_reserve;
+        virtual_list(ui, list, ("album-detail", ai), ROW_H, order.len(), pad, |ui, row_rect, i| {
+            let (si, n) = numbered[i];
+            self.draw_song_row(ui, row_rect, si, &order, i, RowLead::Number(n), ("albumrow", ai, i));
         });
     }
 
@@ -418,37 +396,28 @@ impl PixelPlayer {
             return;
         }
         let width = list.width();
+        let pad = self.mini_reserve;
         let count = self.lib.artists.len();
-        ui.allocate_new_ui(egui::UiBuilder::new().max_rect(list), |ui| {
-        egui::ScrollArea::vertical()
-            .id_salt("artist-grid")
-            .auto_shrink([false, false])
-            .show_rows(ui, ROW_H, count, |ui, range| {
-                ui.spacing_mut().item_spacing.y = 0.0;
-                ui.set_width(width);
-                for i in range {
-                    let (row_rect, _) = ui.allocate_exact_size(vec2(width, ROW_H), Sense::hover());
-                    let Some(artist) = self.lib.artists.get(i).cloned() else { continue };
-                    let card = Rect::from_min_size(row_rect.min, vec2(width, CARD_H));
-                    let resp = ui.interact(card, ui.id().with(("artist", i)), Sense::click());
-                    let t = hover_t(ui, &resp);
-                    ui.painter().rect_filled(card, 26.0, mix(s.card, s.card_hi, t));
-                    let av = Rect::from_center_size(pos2(card.left() + 12.0 + 27.0, card.center().y), vec2(54.0, 54.0));
-                    cover_or_placeholder(self, ui, av, &artist.cover, 27.0);
-                    let tx = av.right() + 16.0;
-                    let maxw = card.right() - 20.0 - tx;
-                    fitted(ui, ui.painter(), pos2(tx, card.center().y - 11.0), Align2::LEFT_CENTER, maxw, &artist.name, font_bold(17.5), s.text);
-                    let sub = format!("{} songs · {} albums", artist.song_count, artist.album_count);
-                    fitted(ui, ui.painter(), pos2(tx, card.center().y + 12.0), Align2::LEFT_CENTER, maxw, &sub, font_regular(14.5), s.text_dim);
-                    if resp.hovered() {
-                        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-                    }
-                    if resp.clicked() {
-                        self.artist_open = Some(i);
-                        self.menu = None;
-                    }
-                }
-            });
+        virtual_list(ui, list, "artist-grid", ROW_H, count, pad, |ui, row_rect, i| {
+            let Some(artist) = self.lib.artists.get(i).cloned() else { return };
+            let card = Rect::from_min_size(row_rect.min, vec2(width, CARD_H));
+            let resp = ui.interact(card, ui.id().with(("artist", i)), Sense::click());
+            let t = hover_t(ui, &resp);
+            ui.painter().rect_filled(card, 26.0, mix(s.card, s.card_hi, t));
+            let av = Rect::from_center_size(pos2(card.left() + 12.0 + 27.0, card.center().y), vec2(54.0, 54.0));
+            cover_or_placeholder(self, ui, av, &artist.cover, 27.0);
+            let tx = av.right() + 16.0;
+            let maxw = card.right() - 20.0 - tx;
+            fitted(ui, ui.painter(), pos2(tx, card.center().y - 11.0), Align2::LEFT_CENTER, maxw, &artist.name, font_bold(17.5), s.text);
+            let sub = format!("{} songs · {} albums", artist.song_count, artist.album_count);
+            fitted(ui, ui.painter(), pos2(tx, card.center().y + 12.0), Align2::LEFT_CENTER, maxw, &sub, font_regular(14.5), s.text_dim);
+            if resp.hovered() {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+            }
+            if resp.clicked() {
+                self.artist_open = Some(i);
+                self.menu = None;
+            }
         });
     }
 
@@ -489,10 +458,51 @@ impl PixelPlayer {
             self.play_from(&ctx, order.clone(), 0);
         }
 
-        let mut list = Rect::from_min_max(pos2(inner.left(), inner.top() + side + 16.0), inner.max);
-        list.max.y = (list.max.y - self.mini_reserve).max(list.min.y + ROW_H);
+        let list = Rect::from_min_max(pos2(inner.left(), inner.top() + side + 16.0), inner.max);
         self.draw_song_rows(ui, list, order, ("artistrows", ai));
     }
+}
+
+/// Virtualized single-column list inside `rect`. The trailing `bottom_pad` lets the last row
+/// scroll clear of the floating mini-player while rows keep scrolling underneath it.
+pub fn virtual_list(
+    ui: &mut Ui,
+    rect: Rect,
+    id_salt: impl std::hash::Hash,
+    row_h: f32,
+    count: usize,
+    bottom_pad: f32,
+    mut add_row: impl FnMut(&mut Ui, Rect, usize),
+) {
+    let width = rect.width();
+    let total_h = row_h * count as f32 + bottom_pad;
+    ui.allocate_new_ui(egui::UiBuilder::new().max_rect(rect), |ui| {
+        egui::ScrollArea::vertical()
+            .id_salt(("vlist", id_salt))
+            .auto_shrink([false, false])
+            .max_width(width)
+            .show_viewport(ui, |ui, viewport| {
+                ui.set_width(width);
+                ui.set_height(total_h);
+                let first = (viewport.min.y / row_h).floor().max(0.0) as usize;
+                let last = (((viewport.max.y / row_h).ceil() as usize) + 1).min(count);
+                if first >= last {
+                    return;
+                }
+                let top = ui.max_rect().top() + first as f32 * row_h;
+                let bottom = ui.max_rect().top() + last as f32 * row_h;
+                let rows_rect = Rect::from_x_y_ranges(rect.x_range(), top..=bottom);
+                ui.allocate_new_ui(egui::UiBuilder::new().max_rect(rows_rect), |ui| {
+                    ui.skip_ahead_auto_ids(first);
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    ui.set_width(width);
+                    for i in first..last {
+                        let (row_rect, _) = ui.allocate_exact_size(vec2(width, row_h), Sense::hover());
+                        add_row(ui, row_rect, i);
+                    }
+                });
+            });
+    });
 }
 
 /// Draw a galley clipped to `clip` (for large titles that may exceed their box).
