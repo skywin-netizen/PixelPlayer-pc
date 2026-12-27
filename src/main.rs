@@ -1,0 +1,87 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod app;
+mod audio;
+mod covers;
+mod icons;
+mod library;
+mod lyrics;
+mod model;
+mod palette;
+mod theme;
+mod ui;
+mod widgets;
+
+use app::PixelPlayer;
+use eframe::egui;
+use std::path::PathBuf;
+use std::time::Duration;
+
+fn main() -> eframe::Result<()> {
+    // Optional CLI argument: a music folder to use (overrides the saved setting).
+    let cli_folder: Option<PathBuf> = std::env::args()
+        .skip(1)
+        .find(|a| !a.starts_with("--"))
+        .map(PathBuf::from)
+        .filter(|p| p.is_dir());
+
+    let icon = {
+        let bytes = include_bytes!("../assets/pixelplayer.png");
+        image::load_from_memory(bytes).ok().map(|img| {
+            let rgba = img.to_rgba8();
+            let (w, h) = (rgba.width(), rgba.height());
+            egui::IconData {
+                rgba: rgba.into_raw(),
+                width: w,
+                height: h,
+            }
+        })
+    };
+
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_title("PixelPlayer")
+        .with_inner_size([1140.0, 620.0])
+        .with_min_inner_size([900.0, 560.0])
+        .with_app_id("pixelplayer-pc");
+    if let Some(icon) = icon {
+        viewport = viewport.with_icon(icon);
+    }
+
+    let options = eframe::NativeOptions {
+        viewport,
+        ..Default::default()
+    };
+
+    eframe::run_native(
+        "PixelPlayer",
+        options,
+        Box::new(move |cc| Ok(Box::new(PixelPlayerApp { inner: PixelPlayer::new(cc, cli_folder) }))),
+    )
+}
+
+struct PixelPlayerApp {
+    inner: PixelPlayer,
+}
+
+impl eframe::App for PixelPlayerApp {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        let app = &mut self.inner;
+        app.update_all(ctx);
+        ui::draw(app, ctx);
+        let busy = app.playing
+            || app.scanning
+            || !app.collage.is_empty()
+            || app.page == app::Page::Home
+            || !app.pending_full.is_empty()
+            || !app.pending_thumb.is_empty()
+            || app.toast.is_some();
+        if busy {
+            ctx.request_repaint_after(Duration::from_millis(if app.playing { 33 } else { 80 }));
+        }
+    }
+
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.inner.settings.volume = self.inner.volume;
+        self.inner.settings.save();
+    }
+}
