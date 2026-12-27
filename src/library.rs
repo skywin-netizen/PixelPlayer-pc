@@ -185,13 +185,28 @@ pub struct TagEdit {
     pub year: Option<u32>,
 }
 
-/// Write the edited fields into the file's existing primary tag (or create the format's native
-/// tag when the file has none): ID3v2 for MP3/AAC, Vorbis comments for FLAC/OGG/Opus, ilst for
-/// MP4/M4A, RIFF INFO for WAV. Returns a readable error string on failure.
-pub fn write_tags(path: &Path, edit: &TagEdit) -> Result<(), String> {
-    use lofty::config::WriteOptions;
-    use lofty::file::{AudioFile, FileType, TaggedFileExt};
-    use lofty::tag::{Accessor, ItemKey, Tag, TagType};
+/// Partial tag update produced by automatic detection: only fields inferred or canonicalized
+/// through the artist nickname database are written; album, year and cover stay untouched.
+#[derive(Clone, Default, Debug, PartialEq)]
+pub struct TagFix {
+    pub title: Option<String>,
+    pub artist: Option<String>,
+    pub album_artist: Option<String>,
+    pub track: Option<u32>,
+}
+
+impl TagFix {
+    pub fn is_empty(&self) -> bool {
+        self.title.is_none() && self.artist.is_none() && self.album_artist.is_none() && self.track.is_none()
+    }
+}
+
+/// Open the format's primary tag for editing (creating the native tag when the file has none):
+/// ID3v2 for MP3/AAC, Vorbis comments for FLAC/OGG/Opus/Speex, ilst for MP4/M4A, RIFF INFO for
+/// WAV/AIFF, APE for APE/Musepack/WavPack.
+fn tag_for_edit(path: &Path) -> Result<(lofty::file::TaggedFile, lofty::tag::TagType), String> {
+    use lofty::file::FileType;
+    use lofty::tag::{Tag, TagType};
 
     let mut tagged = lofty::probe::Probe::open(path)
         .map_err(|e| format!("Cannot open file: {e}"))?
@@ -218,9 +233,34 @@ pub fn write_tags(path: &Path, edit: &TagEdit) -> Result<(), String> {
     if tagged.tag(tag_type).is_none() {
         tagged.insert_tag(Tag::new(tag_type));
     }
+    if tagged.tag(tag_type).is_none() {
+        return Err("Cannot create tag in this file".to_string());
+    }
+    Ok((tagged, tag_type))
+}
+
+fn save_tag_file(path: &Path, tagged: &lofty::file::TaggedFile) -> Result<(), String> {
+    use lofty::config::WriteOptions;
+
+    let mut file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(path)
+        .map_err(|e| format!("Cannot open file for writing: {e}"))?;
+    tagged
+        .save_to(&mut file, WriteOptions::default())
+        .map_err(|e| format!("Cannot save tags: {e}"))?;
+    Ok(())
+}
+
+/// Write the edited fields into the file's primary tag. Returns a readable error string on failure.
+pub fn write_tags(path: &Path, edit: &TagEdit) -> Result<(), String> {
+    use lofty::tag::{Accessor, ItemKey};
+
+    let (mut tagged, tag_type) = tag_for_edit(path)?;
     let tag = tagged
         .tag_mut(tag_type)
-        .ok_or_else(|| "Cannot create tag in this file".to_string())?;
+        .ok_or_else(|| "Cannot open tag in this file".to_string())?;
 
     tag.set_title(edit.title.trim().to_owned());
     tag.set_artist(edit.artist.trim().to_owned());
@@ -238,16 +278,36 @@ pub fn write_tags(path: &Path, edit: &TagEdit) -> Result<(), String> {
         Some(y) if y > 0 => tag.set_year(y),
         _ => tag.remove_year(),
     }
+    save_tag_file(path, &tagged)
+}
 
-    let mut file = std::fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .open(path)
-        .map_err(|e| format!("Cannot open file for writing: {e}"))?;
-    tagged
-        .save_to(&mut file, WriteOptions::default())
-        .map_err(|e| format!("Cannot save tags: {e}"))?;
-    Ok(())
+/// Apply only the fields that automatic detection corrected, leaving every other tag intact.
+pub fn apply_tag_fix(path: &Path, fix: &TagFix) -> Result<(), String> {
+    if fix.is_empty() {
+        return Ok(());
+    }
+    use lofty::file::TaggedFileExt;
+    use lofty::tag::{Accessor, ItemKey};
+
+    let (mut tagged, tag_type) = tag_for_edit(path)?;
+    let tag = tagged
+        .tag_mut(tag_type)
+        .ok_or_else(|| "Cannot open tag in this file".to_string())?;
+    if let Some(t) = &fix.title {
+        tag.set_title(t.clone());
+    }
+    if let Some(a) = &fix.artist {
+        tag.set_artist(a.clone());
+    }
+    if let Some(a) = &fix.album_artist {
+        tag.insert_text(ItemKey::AlbumArtist, a.clone());
+    }
+    if let Some(n) = fix.track {
+        if n > 0 {
+            tag.set_track(n);
+        }
+    }
+    save_tag_file(path, &tagged)
 }
 
 /// Re-read one file from disk into a fresh `Song` (used after tag edits).
@@ -282,7 +342,19 @@ fn non_empty(s: Option<std::borrow::Cow<'_, str>>) -> Option<String> {
     s.map(|v| v.trim().to_owned()).filter(|v| !v.is_empty())
 }
 
-fn read_song(path: &Path, covers: &Path, folder_art: &mut HashMap<PathBuf, Option<String>>) -> Option<Song> {
+fn unknown_placeholder(v: &str) -> bool {
+    let t = v.trim();
+    t.eq_ignore_ascii_case("unknown")
+        || t.eq_ignore_ascii_case("unknown artist")
+        || t.eq_ignore_ascii_case("unknown album")
+        || t.eq_ignore_ascii_case("unknown album artist")
+}
+
+fn read_song_inner(
+    path: &Path,
+    covers: &Path,
+    folder_art: &mut HashMap<PathBuf, Option<String>>,
+) -> Option<(Song, Option<TagFix>)> {
     // Content first: mislabeled containers (an MP4/AAC file named .mp3, etc.) must still parse.
     let probe = lofty::probe::Probe::open(path).ok()?.guess_file_type().ok()?;
     let tagged = probe.read().ok()?;
@@ -330,45 +402,179 @@ fn read_song(path: &Path, covers: &Path, folder_art: &mut HashMap<PathBuf, Optio
         }
     }
 
-    if artist
-        .as_deref()
-        .map(|a| a.eq_ignore_ascii_case("unknown artist") || a.eq_ignore_ascii_case("unknown"))
-        .unwrap_or(false)
-    {
+    let raw_title = title.clone();
+    let raw_artist = artist.clone();
+    let raw_album_artist = album_artist.clone();
+    let raw_track = track;
+
+    // Placeholders count as missing; they are replaced only when the DB detects an artist.
+    if artist.as_deref().map(unknown_placeholder).unwrap_or(false) {
         artist = None;
     }
-    // Canonicalize known nicknames (any spelling / leet / translit variation) against the alias DB.
-    if let Some(a) = artist.take() {
-        let c = crate::artists_db::resolve_artist_field(&a);
-        artist = if c.trim().is_empty() { None } else { Some(c) };
+    if album_artist.as_deref().map(unknown_placeholder).unwrap_or(false) {
+        album_artist = None;
     }
-    if let Some(a) = album_artist.take() {
-        let c = crate::artists_db::resolve_artist_field(&a);
-        album_artist = if c.trim().is_empty() { None } else { Some(c) };
-    }
-    // No artist tag: try the file-name patterns, then a known artist name prefix, before
-    // falling back to "Unknown Artist".
-    let mut guess = if artist.is_none() { guess_metadata(&stem) } else { None };
-    if artist.is_none() && guess.is_none() {
-        // A title tag like "T-Pain Buy U a Drank" with no artist tag: split off a known nick.
-        if let Some(t) = title.clone() {
-            if let Some(m) = crate::artists_db::detect_in_title(&t) {
-                title = Some(m.rest.clone());
-                guess = Some(NameGuess { artist: m.artist.to_owned(), title: Some(m.rest), track: None });
+
+    // File-name guess: five separator patterns, then a known nick glued to the title.
+    let stem_guess = guess_metadata(&stem);
+    let guess_known = stem_guess
+        .as_ref()
+        .map(|g| crate::artists_db::resolve_artist(&g.artist).is_some())
+        .unwrap_or(false);
+
+    let mut artist_from_db = false;
+    let mut title_from_db = false;
+    let mut artist_from_guess = false;
+    let mut title_from_guess = false;
+    let mut track_from_guess = false;
+    let mut artist_escaped = false;
+    let mut artist_recognized = false;
+
+    // ── artist tag: canonicalize aliases/collaborations, or split an embedded "Artist - Title"
+    if let Some(a) = artist.clone() {
+        let canon = crate::artists_db::resolve_artist_field(&a);
+        if canon != a.trim() {
+            artist = Some(canon);
+            artist_from_db = true;
+            artist_recognized = true;
+        } else if let Some(m) = crate::artists_db::detect_in_title(&a) {
+            let title_matches = title
+                .as_deref()
+                .map(|t| crate::artists_db::same_key(t, &m.rest))
+                .unwrap_or(true);
+            if title_matches {
+                artist = Some(m.artist.to_owned());
+                artist_from_db = true;
+                artist_recognized = true;
+                artist_escaped = true;
+                title_from_db = true;
+                title = Some(m.rest);
             }
         }
     }
-    if let Some(g) = &guess {
-        if track.is_none() {
-            track = g.track;
+
+    // ── swapped tags: title holds a known nick, artist holds the song title; filename agrees
+    if !artist_recognized {
+        if let (Some(a), Some(t)) = (artist.clone(), title.clone()) {
+            if let Some(canon) = crate::artists_db::resolve_artist(&t) {
+                if let Some(g) = &stem_guess {
+                    let guessed_artist = crate::artists_db::resolve_artist(&g.artist);
+                    let title_agrees = g
+                        .title
+                        .as_deref()
+                        .map(|gt| crate::artists_db::same_key(gt, &a))
+                        .unwrap_or(false);
+                    if guessed_artist == Some(canon) && title_agrees {
+                        artist = Some(canon.to_owned());
+                        title = g.title.clone();
+                        artist_from_db = true;
+                        title_from_db = true;
+                        artist_escaped = true;
+                        artist_recognized = true;
+                    }
+                }
+            }
         }
     }
-    let artist_final = artist
-        .or_else(|| guess.as_ref().map(|g| g.artist.clone()))
-        .unwrap_or_else(|| "Unknown Artist".into());
-    let title_final = title
-        .or_else(|| guess.and_then(|g| g.title))
-        .unwrap_or(stem);
+
+    // ── no artist: a known nick prefix in the title tag wins, then the filename patterns
+    if artist.is_none() {
+        if let Some(t) = title.clone() {
+            if let Some(m) = crate::artists_db::detect_in_title(&t) {
+                title = Some(m.rest);
+                title_from_db = true;
+                artist = Some(m.artist.to_owned());
+                artist_from_db = true;
+                artist_recognized = true;
+            }
+        }
+        if artist.is_none() {
+            if let Some(g) = &stem_guess {
+                artist = Some(g.artist.clone());
+                artist_from_guess = true;
+                artist_recognized = guess_known;
+            }
+        }
+    }
+    let _ = artist_recognized;
+
+    // ── title tag repeats the artist name (with or without a dash), or is only the artist name
+    if let (Some(a), Some(t)) = (artist.clone(), title.clone()) {
+        let mut rest = crate::artists_db::strip_known_prefix(&t, &a);
+        if rest.is_none() {
+            if let Some((first, _)) = a.split_once(',') {
+                rest = crate::artists_db::strip_known_prefix(&t, first.trim());
+            }
+        }
+        if let Some(rest) = rest {
+            title = Some(rest);
+            title_from_db = true;
+        } else if crate::artists_db::same_key(&t, &a) {
+            // Title is only the nick; the filename (artist - title) holds the real song title.
+            if let Some(g) = &stem_guess {
+                if let (Some(gt), Some(ga)) = (g.title.as_deref(), crate::artists_db::resolve_artist(&g.artist)) {
+                    if ga == crate::artists_db::resolve_artist(&a).unwrap_or(a.as_str()) {
+                        title = Some(gt.to_owned());
+                        title_from_guess = true;
+                    }
+                }
+            }
+        }
+    }
+
+    // ── album artist: canonicalize separately; mirror the artist when it held the same string
+    if let Some(aa) = album_artist.clone() {
+        let canon = crate::artists_db::resolve_artist_field(&aa);
+        if canon != aa.trim() {
+            album_artist = Some(canon);
+        } else if artist_escaped {
+            if let (Some(ra), Some(ar)) = (raw_artist.as_deref(), artist.as_deref()) {
+                if crate::artists_db::same_key(&aa, ra) {
+                    album_artist = Some(ar.to_owned());
+                }
+            }
+        }
+    }
+
+    // ── fallbacks: title from the filename guess then stem; track from a numbered filename
+    if title.is_none() {
+        if let Some(gt) = stem_guess.as_ref().and_then(|g| g.title.as_ref()) {
+            title = Some(gt.clone());
+            title_from_guess = true;
+        }
+    }
+    if title.is_none() {
+        title = Some(stem.clone());
+    }
+    if track.is_none() {
+        if let Some(t) = stem_guess.as_ref().and_then(|g| g.track) {
+            track = Some(t);
+            track_from_guess = true;
+        }
+    }
+
+    let artist_final = artist.unwrap_or_else(|| "Unknown Artist".into());
+    let title_final = title.unwrap_or_else(|| stem.clone());
+
+    // ── decide what to write back into the file tag (only DB-backed corrections)
+    let mut fix = TagFix::default();
+    if (artist_from_db || (artist_from_guess && guess_known)) && raw_artist.as_deref() != Some(artist_final.as_str()) {
+        fix.artist = Some(artist_final.clone());
+    }
+    if (title_from_db || (title_from_guess && guess_known)) && raw_title.as_deref() != Some(title_final.as_str()) {
+        fix.title = Some(title_final.clone());
+    }
+    if let Some(aa) = &album_artist {
+        if raw_album_artist.as_deref() != Some(aa.as_str()) {
+            fix.album_artist = Some(aa.clone());
+        }
+    }
+    if raw_track.is_none() && track_from_guess {
+        if let Some(t) = track {
+            fix.track = Some(t);
+        }
+    }
+    let fix_opt = if fix.is_empty() { None } else { Some(fix) };
 
     if cover.is_none() {
         let dir = path.parent().unwrap_or(Path::new(".")).to_path_buf();
@@ -414,27 +620,30 @@ fn read_song(path: &Path, covers: &Path, folder_art: &mut HashMap<PathBuf, Optio
         // Header-less WAV fallback: estimate from PCM size
         let bytes_per_sec = sample_rate.unwrap_or(44100) as f64 * (bit_depth.unwrap_or(16) as f64 / 8.0);
         if bytes_per_sec > 0.0 {
-            return Some(Song {
-                path: path.to_string_lossy().to_string(),
-                title: title_final,
+            return Some((
+                Song {
+                    path: path.to_string_lossy().to_string(),
+                    title: title_final.clone(),
                 artist: artist_final.clone(),
                 album: album.unwrap_or_else(|| "Unknown Album".into()),
                 album_artist: album_artist.unwrap_or_else(|| artist_final.clone()),
                 track,
                 year,
-                duration: size as f64 / bytes_per_sec,
-                sample_rate,
-                bit_depth,
-                bitrate,
-                ext,
-                cover,
-                size,
-                modified,
-            });
+                    duration: size as f64 / bytes_per_sec,
+                    sample_rate,
+                    bit_depth,
+                    bitrate,
+                    ext,
+                    cover,
+                    size,
+                    modified,
+                },
+                fix_opt,
+            ));
         }
     }
 
-    Some(Song {
+    let song = Song {
         path: path.to_string_lossy().to_string(),
         title: title_final,
         artist: artist_final.clone(),
@@ -450,7 +659,37 @@ fn read_song(path: &Path, covers: &Path, folder_art: &mut HashMap<PathBuf, Optio
         cover,
         size,
         modified,
-    })
+    };
+    Some((song, fix_opt))
+}
+
+/// Read a track without touching the file.
+fn read_song(path: &Path, covers: &Path, folder_art: &mut HashMap<PathBuf, Option<String>>) -> Option<Song> {
+    read_song_inner(path, covers, folder_art).map(|(song, _)| song)
+}
+
+/// Read a track and write DB-detected corrections (artist/title split, canonical spelling,
+/// track from a numbered filename) into its tag. Returns the corrected song with the file's
+/// post-write size/stamp so the folder watcher does not report its own rewrite as a change.
+pub fn read_and_fix_song(
+    path: &Path,
+    covers: &Path,
+    folder_art: &mut HashMap<PathBuf, Option<String>>,
+) -> Option<Song> {
+    let (mut song, fix) = read_song_inner(path, covers, folder_art)?;
+    if let Some(fix) = fix {
+        if apply_tag_fix(path, &fix).is_ok() {
+            if let Ok(meta) = std::fs::metadata(path) {
+                song.size = meta.len();
+                if let Ok(m) = meta.modified() {
+                    if let Ok(d) = m.duration_since(UNIX_EPOCH) {
+                        song.modified = d.as_secs();
+                    }
+                }
+            }
+        }
+    }
+    Some(song)
 }
 
 fn walk(dir: &Path, out: &mut Vec<PathBuf>, depth: usize) {
@@ -488,7 +727,7 @@ pub fn scan_folder(folder: &Path) -> Vec<Song> {
     walk(folder, &mut files, 0);
     files.sort();
     let mut folder_art = HashMap::new();
-    files.iter().filter_map(|p| read_song(p, &covers, &mut folder_art)).collect()
+    files.iter().filter_map(|p| read_and_fix_song(p, &covers, &mut folder_art)).collect()
 }
 
 pub fn spawn_scan(folder: PathBuf, ctx: eframe::egui::Context) -> Receiver<ScanEvent> {
@@ -506,7 +745,7 @@ pub fn spawn_scan(folder: PathBuf, ctx: eframe::egui::Context) -> Receiver<ScanE
         let mut folder_art = HashMap::new();
         let mut found = 0usize;
         for (i, p) in files.iter().enumerate() {
-            if let Some(song) = read_song(p, &covers, &mut folder_art) {
+            if let Some(song) = read_and_fix_song(p, &covers, &mut folder_art) {
                 found += 1;
                 if tx.send(ScanEvent::Song(song)).is_err() {
                     return;
@@ -564,7 +803,7 @@ pub fn spawn_watch(
             if stop.load(Ordering::Relaxed) {
                 break;
             }
-            let cur = stamp_map(&folder);
+            let mut cur = stamp_map(&folder);
             let stable = last_seen.as_ref().map(|prev| *prev == cur).unwrap_or(false);
             last_seen = Some(cur.clone());
             if !stable || cur == known {
@@ -585,7 +824,11 @@ pub fn spawn_watch(
             for p in &changed {
                 // Unreadable files are recorded in `known` with their stamp so a broken file is
                 // not re-probed every tick; touching/copying it again changes the stamp -> retry.
-                if let Some(s) = read_song(p, &covers, &mut folder_art) {
+                if let Some(s) = read_and_fix_song(p, &covers, &mut folder_art) {
+                    // A tag rewrite moves the file's stamp; record the post-write stamp right away
+                    // so the watcher's next tick does not treat its own edit as an external change.
+                    known.insert(p.clone(), (s.size, s.modified));
+                    cur.insert(p.clone(), (s.size, s.modified));
                     songs.push(s);
                 }
             }
@@ -669,6 +912,129 @@ mod tests {
         assert_eq!(g.artist, "Lumi Athena");
         assert_eq!(g.title.as_deref(), Some("go tell aunt rhody"));
         assert!(guess_metadata("just a title").is_none());
+    }
+
+    #[test]
+    fn auto_fix_detects_artist_vs_title_and_writes_tags() {
+        let dir = std::env::temp_dir().join(format!("ppc_autofix_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let covers = covers_dir();
+        let mut art = HashMap::new();
+
+        // 1. No tags; known nick glued to the title in the filename.
+        let p1 = dir.join("T-Pain Buy U a Drank.wav");
+        write_wav(&p1);
+        let s = read_and_fix_song(&p1, &covers, &mut art).unwrap();
+        assert_eq!(s.artist, "T-Pain");
+        assert_eq!(s.title, "Buy U a Drank");
+        // Tags are now inside the file: rename it (no filename hint) and read raw tags.
+        let p1b = dir.join("renamed.wav");
+        std::fs::rename(&p1, &p1b).unwrap();
+        let raw = probe_song(&p1b).unwrap();
+        assert_eq!(raw.artist, "T-Pain");
+        assert_eq!(raw.title, "Buy U a Drank");
+        // A second pass finds nothing to fix and does not touch the file.
+        let m1 = std::fs::metadata(&p1b).unwrap().modified().unwrap();
+        let again = read_and_fix_song(&p1b, &covers, &mut art).unwrap();
+        assert_eq!(again.artist, "T-Pain");
+        assert_eq!(again.title, "Buy U a Drank");
+        assert_eq!(m1, std::fs::metadata(&p1b).unwrap().modified().unwrap());
+
+        // 2. Title tag holds "artist | title", artist tag is a placeholder; album/year survive.
+        let p2 = dir.join("track 7.wav");
+        write_wav(&p2);
+        write_tags(
+            &p2,
+            &TagEdit {
+                title: "lumi athena | go tell aunt rhody".into(),
+                artist: "Unknown Artist".into(),
+                album: "Album Y".into(),
+                album_artist: "lumi athena".into(),
+                track: Some(7),
+                year: Some(2023),
+            },
+        )
+        .unwrap();
+        let s = read_and_fix_song(&p2, &covers, &mut art).unwrap();
+        assert_eq!(s.artist, "Lumi Athena");
+        assert_eq!(s.title, "go tell aunt rhody");
+        assert_eq!(s.album, "Album Y");
+        assert_eq!(s.album_artist, "Lumi Athena");
+        assert_eq!(s.track, Some(7));
+        assert_eq!(s.year, Some(2023));
+        let p2b = dir.join("other.wav");
+        std::fs::rename(&p2, &p2b).unwrap();
+        let raw = probe_song(&p2b).unwrap();
+        assert_eq!(raw.artist, "Lumi Athena");
+        assert_eq!(raw.title, "go tell aunt rhody");
+        assert_eq!(raw.album, "Album Y");
+        assert_eq!(raw.album_artist, "Lumi Athena");
+
+        // 3. The artist field itself holds "Artist - Title" and the title is empty.
+        let p3 = dir.join("unknown.wav");
+        write_wav(&p3);
+        write_tags(
+            &p3,
+            &TagEdit { title: String::new(), artist: "T-Pain - Buy U a Drank".into(), ..Default::default() },
+        )
+        .unwrap();
+        let s = read_and_fix_song(&p3, &covers, &mut art).unwrap();
+        assert_eq!(s.artist, "T-Pain");
+        assert_eq!(s.title, "Buy U a Drank");
+        let p3b = dir.join("other3.wav");
+        std::fs::rename(&p3, &p3b).unwrap();
+        let raw = probe_song(&p3b).unwrap();
+        assert_eq!(raw.artist, "T-Pain");
+        assert_eq!(raw.title, "Buy U a Drank");
+
+        // 4. Swapped tags (title = nick, artist = song title) confirmed by the filename.
+        let p4 = dir.join("T-Pain - Buy U a Drank.wav");
+        write_wav(&p4);
+        write_tags(
+            &p4,
+            &TagEdit { title: "T-Pain".into(), artist: "Buy U a Drank".into(), ..Default::default() },
+        )
+        .unwrap();
+        let s = read_and_fix_song(&p4, &covers, &mut art).unwrap();
+        assert_eq!(s.artist, "T-Pain");
+        assert_eq!(s.title, "Buy U a Drank");
+        let p4b = dir.join("other4.wav");
+        std::fs::rename(&p4, &p4b).unwrap();
+        let raw = probe_song(&p4b).unwrap();
+        assert_eq!(raw.artist, "T-Pain");
+        assert_eq!(raw.title, "Buy U a Drank");
+
+        // 5. Alias artist tag + title repeating the artist with a dash.
+        let p5 = dir.join("x.wav");
+        write_wav(&p5);
+        write_tags(
+            &p5,
+            &TagEdit { title: "Pastel Ghost - iris".into(), artist: "pastel_ghost".into(), ..Default::default() },
+        )
+        .unwrap();
+        let s = read_and_fix_song(&p5, &covers, &mut art).unwrap();
+        assert_eq!(s.artist, "Pastel Ghost");
+        assert_eq!(s.title, "iris");
+        let p5b = dir.join("y.wav");
+        std::fs::rename(&p5, &p5b).unwrap();
+        let raw = probe_song(&p5b).unwrap();
+        assert_eq!(raw.artist, "Pastel Ghost");
+        assert_eq!(raw.title, "iris");
+
+        // 6. Unrecognized artist from the filename is shown as a hint but never written.
+        let p6 = dir.join("Local Band - Local Song.wav");
+        write_wav(&p6);
+        let s = read_and_fix_song(&p6, &covers, &mut art).unwrap();
+        assert_eq!(s.artist, "Local Band");
+        assert_eq!(s.title, "Local Song");
+        let p6b = dir.join("z.wav");
+        std::fs::rename(&p6, &p6b).unwrap();
+        let raw = probe_song(&p6b).unwrap();
+        assert_eq!(raw.artist, "Unknown Artist");
+        assert_eq!(raw.title, "z");
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

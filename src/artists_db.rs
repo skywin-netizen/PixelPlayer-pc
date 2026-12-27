@@ -331,6 +331,59 @@ pub fn resolve_artist_field(field: &str) -> String {
     }
 }
 
+fn trim_rest(s: &str) -> &str {
+    s.trim_start_matches(|c: char| {
+        c.is_whitespace() || matches!(c, '-' | '–' | '—' | ':' | '|' | '•' | '~' | '/' | ',' | '.' | ')' | ']')
+    })
+    .trim()
+}
+
+/// Compare two names ignoring case, punctuation, spacing, leet and lookalike letters.
+pub fn same_key(a: &str, b: &str) -> bool {
+    key_of(a) == key_of(b)
+}
+
+/// If `text` starts with a known artist name, only when the artist is already established
+/// (tag or cross-checked), return the rest with the separator trimmed. Single-token weak or
+/// short nicknames (WEAK_KEYS / under 5 chars) need an explicit separator after them
+/// (`Mareux - After Dark`), otherwise `Eve of Destruction` would lose its title.
+pub fn strip_known_prefix(text: &str, artist: &str) -> Option<String> {
+    let want = key_of(artist);
+    if want.is_empty() {
+        return None;
+    }
+    let toks = spanned_tokens(text);
+    if toks.len() < 2 {
+        return None;
+    }
+    let mut key = String::new();
+    for n in 1..=toks.len().saturating_sub(1).min(8) {
+        key.push_str(&toks[n - 1].0);
+        if key.len() > want.len() {
+            break;
+        }
+        if key != want {
+            continue;
+        }
+        let end = toks[n - 1].2;
+        let tail = &text[end..];
+        if n == 1 && (want.chars().count() < 5 || WEAK_KEYS.contains(&want.as_str())) {
+            let has_sep = tail
+                .trim_start()
+                .starts_with(|c: char| matches!(c, '-' | '–' | '—' | ':' | '|' | '•' | '~' | '/' | ','));
+            if !has_sep {
+                return None;
+            }
+        }
+        let rest = trim_rest(tail);
+        if rest.is_empty() {
+            return None;
+        }
+        return Some(rest.to_owned());
+    }
+    None
+}
+
 pub struct TitleMatch {
     pub artist: &'static str,
     /// Text left after the artist name / separator.
@@ -363,11 +416,7 @@ pub fn detect_in_title(text: &str) -> Option<TitleMatch> {
         }
     }
     let (_, artist, end) = best?;
-    let rest = text[end..]
-        .trim_start_matches(|c: char| {
-            c.is_whitespace() || matches!(c, '-' | '–' | '—' | ':' | '|' | '•' | '~' | '/' | ',' | '.' | ')' | ']')
-        })
-        .trim();
+    let rest = trim_rest(&text[end..]);
     if rest.is_empty() {
         return None;
     }
@@ -456,6 +505,24 @@ mod tests {
         assert_eq!(resolve_artist_field("TV GIRL & lumi athena"), "TV Girl, Lumi Athena");
         assert_eq!(resolve_artist_field("Some Local Band"), "Some Local Band");
         assert_eq!(resolve_artist_field("pastel ghost, pastel ghost"), "Pastel Ghost");
+    }
+
+    #[test]
+    fn strips_known_artist_prefix_from_titles() {
+        assert_eq!(strip_known_prefix("Pastel Ghost - iris", "Pastel Ghost").as_deref(), Some("iris"));
+        assert_eq!(strip_known_prefix("Pastel Ghost iris", "Pastel Ghost").as_deref(), Some("iris"));
+        assert_eq!(strip_known_prefix("T-Pain - Buy U a Drank", "T-Pain").as_deref(), Some("Buy U a Drank"));
+        assert_eq!(strip_known_prefix("Mareux - After Dark", "Mareux").as_deref(), Some("After Dark"));
+        // weak short names only with an explicit separator; the plain word stays in the title
+        assert!(strip_known_prefix("Eve of Destruction", "Eve").is_none());
+        assert_eq!(strip_known_prefix("Queen - Bohemian Rhapsody", "Queen").as_deref(), Some("Bohemian Rhapsody"));
+        // a canonical name with a comma is matched whole before collaboration splitting
+        assert_eq!(
+            strip_known_prefix("Tyler, The Creator - EARFQUAKE", "Tyler, The Creator").as_deref(),
+            Some("EARFQUAKE")
+        );
+        assert!(strip_known_prefix("iris", "Pastel Ghost").is_none());
+        assert!(same_key("p4stel_gh0st", "Pastel Ghost"));
     }
 
     #[test]
