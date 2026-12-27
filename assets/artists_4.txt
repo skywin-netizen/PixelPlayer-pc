@@ -1,0 +1,345 @@
+# PixelPlayer artist alias database - part 4: pop, hip-hop, R&B, rap, UK, pop-punk / emo, indie,
+# bedroom pop, hyperpop, country / Americana, classic pop & soul
+# Format: Canonical Name :: alias | alias | ...
+
+Madison Beer :: 
+Addison Rae :: 
+Reneé Rapp :: 
+Benson Boone :: 
+Teddy Swims :: jaten dimsdale
+Noah Kahan :: 
+Stephen Sanchez :: 
+Laufey :: laufey jonsdottir
+Beabadoobee :: bea beabadoobee | beatrice lila
+PinkPantheress :: 
+Slayyyter :: 
+Dorian Electra :: dorianelectra band
+Ashnikko :: 
+Rebecca Black :: 
+Kesha :: ke ha
+Rita Ora :: 
+Ellie Goulding :: 
+Jess Glynne :: 
+Tove Lo :: ebba tove nilsson | tovelo band
+Tove Styrke :: tovestyrke band
+Astrid S :: astrid smeplass
+MARINA :: marina and the diamonds | marinandthediamonds | marina diamandis | marina lambrini
+Rina Sawayama :: 
+Poppy :: that poppy
+Grimes :: claire boucher
+FKA twigs :: twigs | tahliah barnett
+Sevdaliza :: 
+BANKS :: jillian banks
+Jorja Smith :: 
+Mahalia :: mahalia burkmar
+Ama Lou :: 
+Nessa Barrett :: 
+Jazmin Bean :: 
+Orla Gartland :: 
+Holly Humberstone :: 
+Olivia Dean :: 
+Raye :: rachel keene
+Mabel :: mabel mcvey
+Becky Hill :: 
+Tom Grennan :: 
+James Arthur :: 
+Sam Fischer :: 
+Alec Benjamin :: 
+Jeremy Zucker :: 
+Chelsea Cutler :: 
+Lauv :: ari leff
+LANY :: paul klein
+The Band CAMINO :: band camino
+Alexander 23 :: 
+Quinn XCII :: 
+Blackbear :: matthew musto
+Mod Sun :: derek smith
+Ruel :: ruel vincent
+NIKI :: niki zefanya
+Rich Brian :: brian imanuel
+Joji :: george miller
+keshi :: casey luong
+DaBaby :: jonathan kirk
+Roddy Ricch :: rodrick moore
+Rod Wave :: rodarius green
+Moneybagg Yo :: 
+EST Gee :: 
+42 Dugg :: forty two dugg
+Yo Gotti :: 
+Kevin Gates :: 
+Boosie Badazz :: boosie | lil boosie
+Meek Mill :: robert williams
+Wale :: wale folarin
+Big Sean :: sean anderson
+G-Eazy :: gerald gilliom
+Lil Dicky :: dave burd
+Joyner Lucas :: 
+Hopsin :: marcus hopson
+Dax :: 
+Merkules :: 
+Chris Webby :: 
+NBA YoungBoy :: youngboy never broke again | youngboy | yb
+Quando Rondo :: 
+NoCap :: 
+YNW Melly :: melly | jamell demons
+Pooh Shiesty :: 
+BlocBoy JB :: 
+Tay-K :: taymor travon mcintyre
+Bobby Shmurda :: 
+Rowdy Rebel :: 
+Lil Mosey :: 
+Iann Dior :: michael ian olmo
+24kGoldn :: golden landis von jones
+JVKE :: jacob lawson
+Powfu :: isaiah faber
+Rxseboy :: 
+Yung Gravy :: matthew hauri
+bbno$ :: baby no money | alex gumuchian
+Oliver Tree :: oliver tree nickell
+Sueco :: william schultz
+Chase Atlantic :: mitchel cave | clinton cave
+347aidan :: aidan fuller
+Ayesha Erotica :: 
+That Kid :: 
+osquinn :: quinn
+8485 :: 
+underscores :: 
+IDKHOW :: idkhbtfm | i dont know how but they found me
+Waterparks :: awsten knight
+Stand Atlantic :: 
+State Champs :: 
+The Story So Far :: story so far
+Neck Deep :: 
+Knuckle Puck :: 
+Real Friends :: 
+Mayday Parade :: 
+All Time Low :: atl
+Simple Plan :: 
+Good Charlotte :: 
+The All-American Rejects :: all american rejects
+Boys Like Girls :: 
+Metro Station :: 
+Cobra Starship :: 
+We The Kings :: 
+Yellowcard :: 
+Get Scared :: 
+Set It Off :: 
+Cigarettes After Sex :: cas | greg gonzalez
+Beach House :: victoria legrand
+Alvvays :: molly rankin
+Men I Trust :: 
+Crumb :: 
+Her's :: stephen fitzpatrick
+Boy Pablo :: nicolas munoz
+Dayglow :: sloan struble | dayglow band
+Still Woozy :: sven gamsky
+Gus Dapperton :: gusdapperton band
+The Marías :: marias | maria zardoya
+Inner Wave :: innerwave band
+Eyedress :: idris vicuna | eyedress band
+Current Joys :: currentjoys band
+Mac DeMarco :: 
+Vacations :: 
+Peach Pit :: peachpit band
+Hippo Campus :: hippocampus band
+Surf Curse :: jacob rubeck | surfcurse band
+The Backseat Lovers :: backseat lovers
+Palace :: 
+DOPE LEMON :: dopemon
+Ocean Alley :: oceanalley band
+Spacey Jane :: spaceyjane band
+DMA's :: dmas band | tommy o dell
+Lime Cordiale :: limecordiale band
+Ball Park Music :: ballparkmusic band
+Skegss :: skegss band
+Rex Orange County :: alexander o connor
+Chloe Moriondo :: chloemoriondo band
+Mxmtoon :: maia | maia band | mxmtoon band
+Tessa Violet :: tessaviolet band
+Lemon Demon :: neil cicierega
+Jack Stauber :: jackstauber band
+Tally Hall :: tallyhall band
+That Handsome Devil :: thathandsomdevil
+Will Wood :: will wood and the tapeworms | willwood band
+Nelward :: nelward band
+Louie Zong :: louiezong band
+Snail Mail :: lindsey jordan
+Soccer Mommy :: sophie allison
+Lucy Dacus :: lucydacus band
+Julien Baker :: julienbaker band
+Japanese Breakfast :: michelle zauner
+Frankie Cosmos :: greta kline
+Angel Olsen :: angelolsen band
+Waxahatchee :: katie crutchfield
+Big Thief :: adrianne lenker
+Faye Webster :: fayewebster band
+Weyes Blood :: natalie mearing
+Alexandra Savior :: alexandrasavior band
+Ethel Cain :: hayden anhedonia
+MUNA :: muna band
+Tegan and Sara :: tegan quin | sara quin
+King Princess :: mikaela straus
+Fletcher :: cari fletcher | fletcher band
+Hayley Kiyoko :: hayleykiyoko band
+UMI :: umi band
+Bazzi :: andrew bazzi | bazzi band
+Sasha Alex Sloan :: sasha sloan | sashasloan band
+Zach Bryan :: 
+Morgan Wallen :: 
+Luke Combs :: 
+Chris Stapleton :: 
+Kacey Musgraves :: 
+Kelsea Ballerini :: 
+Maren Morris :: 
+Carrie Underwood :: 
+Miranda Lambert :: 
+Blake Shelton :: 
+Keith Urban :: 
+Tim McGraw :: 
+Faith Hill :: 
+Shania Twain :: 
+Dolly Parton :: 
+Willie Nelson :: 
+Hank Williams :: hank williams jr
+Garth Brooks :: 
+Alan Jackson :: 
+Toby Keith :: 
+Kenny Chesney :: 
+Brad Paisley :: 
+Jason Aldean :: 
+Thomas Rhett :: 
+Kane Brown :: 
+Sam Hunt :: 
+Dan + Shay :: dan and shay | danshay
+Florida Georgia Line :: fgl
+Old Dominion :: 
+Lady A :: lady antebellum
+Little Big Town :: 
+Zac Brown Band :: zbb
+Rascal Flatts :: 
+The Chicks :: dixie chicks
+John Denver :: 
+Jim Croce :: 
+Cat Stevens :: yusuf | yusuf islam
+James Taylor :: 
+Carole King :: 
+Joni Mitchell :: jonimitchell band
+Carly Simon :: 
+Simon & Garfunkel :: simonandgarfunkel
+The Mamas & the Papas :: mamas and the papas | themamasandthepapas
+Jackson Browne :: 
+Don McLean :: 
+Neil Young :: neilyoung band
+Bruce Springsteen :: the e street band | e street band
+Tom Petty :: tom petty and the heartbreakers | petty
+Bryan Adams :: 
+Rod Stewart :: 
+Billy Joel :: 
+Barry Manilow :: 
+Lionel Richie :: 
+Stevie Nicks :: 
+Cyndi Lauper :: 
+Boy George :: 
+Culture Club :: 
+Wham! :: wham | wham uk
+Bonnie Tyler :: 
+Pat Benatar :: 
+Joan Jett :: joan jett and the blackhearts | blackhearts
+Heart :: anne wilson | nancy wilson
+Blondie :: debbie harry
+The Go-Go's :: gogos
+The Bangles :: bangles
+The Pretenders :: pretenders | chrissie hynde
+Siouxsie and the Banshees :: siouxsie | banshees
+Cocteau Twins :: elizabeth fraser | robin guthrie
+Dead Can Dance :: lisa gerrard
+Enya :: enya ni bhraonain
+Enigma :: 
+Yanni :: 
+Vangelis :: evangelos odysseas papathanassiou
+Jean-Michel Jarre :: jarre
+Mike Oldfield :: 
+Brian Eno :: 
+Pet Shop Boys :: neil tennant
+Erasure :: vince clarke
+The Human League :: humanleague | phil oakey
+Soft Cell :: marc almond
+Orchestral Manoeuvres in the Dark :: omd
+A Flock of Seagulls :: flockofseagulls
+Thompson Twins :: 
+Simple Minds :: jim kerr
+INXS :: michael hutchence
+Crowded House :: neil finn
+Men at Work :: colin hay
+Midnight Oil :: peter garrett
+Savage Garden :: darren hayes
+Natalie Imbruglia :: 
+Rick Astley :: 
+Bananarama :: 
+Debbie Gibson :: 
+Paula Abdul :: 
+Janet Jackson :: janet
+Toni Braxton :: 
+Brandy :: brandy norwood
+Monica :: monica arnold
+Aaliyah :: aaliyah haughton
+Ashanti :: ashanti shequoiya douglas
+Ciara :: ciara princess harris
+Keyshia Cole :: 
+Solange :: solange knowles
+Janelle Monáe :: 
+Jill Scott :: 
+TLC :: t boz | chilli
+En Vogue :: 
+SWV :: sisters with voices
+Xscape :: 
+Boyz II Men :: 
+New Edition :: 
+Bell Biv DeVoe :: bbd
+Jodeci :: 
+Dru Hill :: 
+112 :: one twelve
+Jagged Edge :: 
+Ginuwine :: elgin lumpkin
+Tyrese :: tyrese gibson
+Sisqó :: mark andrews
+Mario :: mario barrett
+Omarion :: omarion grandberry
+Trey Songz :: tremaine neverson
+Jacquees :: rodriquez broadnax
+Tory Lanez :: daystar peterson
+PARTYNEXTDOOR :: pnd | jahron brathwaite
+Bryson Tiller :: 
+6LACK :: ricardo valdez valentine
+Lucky Daye :: david brown
+Kyle Dion :: 
+Leon Thomas :: 
+Masego :: micah davis
+PJ Morton :: 
+Thundercat :: stephen bruner
+Flying Lotus :: steven ellison
+Kamasi Washington :: 
+GoldLink :: dijon mcfarlane
+Aminé :: adam daniel aminé
+Smino :: christopher smith jr
+Saba :: tahj chandler | saba band | saba denmark
+Noname :: fatimah warner
+Tierra Whack :: 
+Vince Staples :: 
+Freddie Gibbs :: 
+Isaiah Rashad :: 
+Ab-Soul :: herbert stevens
+Jay Rock :: johnny mckinzie
+EarthGang :: olu and wowgr8
+Bas :: abbas hamad
+Cleo Sol :: 
+Sault :: 
+SiR :: darryl farris
+Sabrina Claudio :: 
+Alina Baraz :: 
+Xavier Omar :: 
+Tiana Major9 :: 
+Justine Skye :: 
+Sevyn Streeter :: 
+Kiana Ledé :: 
+Ella Mai ::

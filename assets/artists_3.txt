@@ -1,122 +1,122 @@
 # PixelPlayer artist alias database — part 3: Russian / post-Soviet, K-pop, J-pop, Latin extras, Afrobeats, Indian
 
-Кино :: kino | цой | viktor tsoi | виктор цой
+Кино :: kino | цой | виктор цой
 Моргенштерн :: morgenshtern | morgen | алишер моргенштерн | морген
 Оксимирон :: oksimiron | oxxxymiron | мирон фёдоров | oksi
 Скриптонит :: skriptonit | scriptonite | адиль жалелов
 Баста :: баста римский | basta | василий вакуленко | ноггано
 Тимати :: timati | тимати блэк стар
-Макс Корж :: maxkorzh | max korzh | корж | максим корж
+Макс Корж :: maxkorzh | корж | максим корж
 Нурминский :: nurminsky | нурмински
-ЛСП :: lsp | лсп
-Хаски :: hasky | хаски
-Элджей :: eldzhey | элджей | sayonara
+ЛСП :: lsp
+Хаски :: hasky
+Элджей :: eldzhey | sayonara
 FACE :: фейс | иван дремин
 PHARAOH :: фараон | глеб головин
-Boulevard Depo :: boulevarddepo | бульвар депо
+Boulevard Depo :: бульвар депо
 i61 :: ай сикс уан
 SALUKI :: салуки
-Пошлая Молли :: пошлая молли | poshlaya molli | пошлая
-МУККА :: mukka | мукка
-Дора :: dora | дора
-Гречка :: grechka | гречка
-Дайте танк (!) :: дайте танк | dayte tank | дайте танк
-Нервы :: nervy | нервы
+Пошлая Молли :: poshlaya molli | пошлая
+МУККА :: mukka
+Дора :: dora
+Гречка :: grechka
+Дайте танк (!) :: дайте танк | dayte tank
+Нервы :: nervy
 Валентин Стрыкало :: valentin strykalo | стрыкало | strykalo | валентин
-Король и Шут :: korol i shut | король и шут | киш
-Агата Кристи :: agata kristi | агата кристи
-Наутилус Помпилиус :: nautilus pompilius | наутилус | наутилус помпилиус | бутусов
-ДДТ :: ddt | ддт | шевчук
+Король и Шут :: korol i shut | киш
+Агата Кристи :: agata kristi
+Наутилус Помпилиус :: наутилус | бутусов
+ДДТ :: ddt | шевчук
 Чиж & Co :: chizh | чиж | чиж и ко | chizh and co
-Сплин :: splin | сплин
+Сплин :: splin
 Земфира :: zemfira | земфира рамазанова
-Мумий Тролль :: mumiytroll | mumiy troll | лагутенко
-Би-2 :: би2 | bi-2 | bi2 | лёва би-2
+Мумий Тролль :: mumiytroll | лагутенко
+Би-2 :: bi-2 | лёва би-2
 Ленинград :: leningrad | сергей шнуров | shnur | шнур
-Руки Вверх :: rukivverkh | ruki vverh | руки вверх
+Руки Вверх :: rukivverkh | ruki vverh
 Иванушки International :: ivanushki | иванушки | иванушки интернешнл
-t.A.T.u. :: tatu | t.a.t.u. | тату
-Винтаж :: vintazh | винтаж
-Серебро :: serebro | серебро
-Виа Гра :: виагра | via gra | nu virgos
-Вера Брежнева :: verabrezhneva | brezhneva | вера брежнева
-Нюша :: nyusha | нюша
-Ёлка :: yelka | елка | ёлка
+t.A.T.u. :: тату
+Винтаж :: vintazh
+Серебро :: serebro
+Виа Гра :: via gra | nu virgos
+Вера Брежнева :: verabrezhneva | brezhneva
+Нюша :: nyusha
+Ёлка :: yelka
 Zivert :: зиверт
-Мари Краймбрери :: mari kraimbrery | краймбрери | мари краймбрери
+Мари Краймбрери :: mari kraimbrery | краймбрери
 HammAli & Navai :: hammali | hammali and navai | хаммали | navai
 JONY :: джони
-Rauf & Faik :: rauffaik | rauf faik | рауф и фаик
-Артём Пивоваров :: artem pivovarov | пивоваров | артем пивоваров
-Мот :: mot | мот | матвей мельников
-Егор Крид :: egorkreed | egor kreed | крид | егор крид
-Клава Кока :: klava koka | клава кока | клава
-Ольга Бузова :: buzova | бузова | ольга бузова
-Люся Чеботина :: lyusya chebotina | чеботина | люся чеботина
-Instasamka :: инстасамка | инстасамка
-Монеточка :: monetochka | монеточка
-Ария :: ariya | ария
-Мельница :: melnitsa | мельница
-Пикник :: piknik | пикник
-Кипелов :: kipelov | кипелов
-Алиса :: alisa | алиса
-the Hatters :: thehatters | hatters | хаттерс
+Rauf & Faik :: рауф и фаик
+Артём Пивоваров :: artem pivovarov | пивоваров
+Мот :: матвей мельников
+Егор Крид :: egorkreed | крид
+Клава Кока :: klava koka | клава
+Ольга Бузова :: buzova | бузова
+Люся Чеботина :: lyusya chebotina | чеботина
+Instasamka :: инстасамка
+Монеточка :: monetochka
+Ария :: ariya
+Мельница :: melnitsa
+Пикник :: piknik
+Кипелов :: kipelov
+Алиса :: alisa
+the Hatters :: hatters | хаттерс
 Znaki :: знаки
-Miyagi & Andy Panda :: miyagi | miyagi and andy panda | мияги
-Andy Panda :: andypanda | энди панда
-Тима Белорусских :: tima belorusskikh | тима белорусских
-Гуф :: guf | гуф
-АК-47 :: ak47 | ак 47
-Каспийский Груз :: kaspiyskiy gruz | каспийский груз
-25/17 :: 25 17 | двадцать пять семнадцать
-Ляпис Трубецкой :: lyapis trubetskoy | ляпис | ляпис трубецкой
-Океан Ельзи :: okean elzy | океан ельзи
+Miyagi & Andy Panda :: miyagi and andy panda | мияги
+Andy Panda :: энди панда | andypanda band
+Тима Белорусских :: tima belorusskikh
+Гуф :: 
+АК-47 :: ak 47 band | ak47 russia
+Каспийский Груз :: 
+25/17 :: двадцать пять семнадцать | 25 17 band | dvadtsat pyat semnadtsat
+Ляпис Трубецкой :: ляпис
+Океан Ельзи :: okean elzy | okean elzy band | svyatoslav vakarchuk
 BTS :: bangtan | bangtan boys | бтс | бантан
-BLACKPINK :: black pink | блэкпинк | блэк пинк
+BLACKPINK :: блэкпинк
 TWICE :: твайс
-Stray Kids :: straykids | skz | стрей кидс
-NewJeans :: new jeans | нью джинс
+Stray Kids :: skz | стрей кидс
+NewJeans :: нью джинс
 IVE :: айв
 aespa :: эспа
-LE SSERAFIM :: lessserafim | le sserafim | lesserafim | ле ссерафим
-(G)I-DLE :: gidle | g i dle | джи айдл
+LE SSERAFIM :: lessserafim | ле ссерафим
+(G)I-DLE :: джи айдл
 ITZY :: итзи
-Red Velvet :: redvelvet | ред велвет
+Red Velvet :: ред велвет
 EXO :: эксо
 SEVENTEEN :: севентин
-NCT 127 :: nct127 | нст 127
-NCT Dream :: nctdream | нст дрим
+NCT 127 :: нст 127
+NCT Dream :: нст дрим
 ENHYPEN :: энхайпен
-TOMORROW X TOGETHER :: tomorrowxtogether | txt | tomorrow x together | тхт
-Jung Kook :: jungkook | jung kook | чонгук | джон кук
+TOMORROW X TOGETHER :: txt
+Jung Kook :: чонгук | джон кук
 Jimin :: чимин | джимин
 V :: ви
 Jin :: джин
 RM :: ар эм
 Suga :: agust d | шуга | август ди
-J-Hope :: jhope | hoseok | джей хоуп
+J-Hope :: hoseok | джей хоуп
 Jennie :: дженни
-Rosé :: rose park | chaeyoung | розе
+Rosé :: rose park | розе
 Jisoo :: джису
 PSY :: 싸이 | псай
-G-Dragon :: gdragon | gd | kwon ji yong | г-дрэгон
-BIGBANG :: big bang | бигбэнг
+G-Dragon :: gd | kwon ji yong | г-дрэгон
+BIGBANG :: бигбэнг
 2NE1 :: ту эн и уан
-Girls' Generation :: girlsgeneration | snsd | girls generation | снсд
+Girls' Generation :: snsd | снсд
 SHINee :: шайни
-Super Junior :: superjunior | супер джуниор
-MONSTA X :: monstax | монста икс
+Super Junior :: супер джуниор
+MONSTA X :: монста икс
 ATEEZ :: атиз
 TREASURE :: трежер
-THE BOYZ :: theboyz | зе бойз
-ZEROBASEONE :: zb1 | зеробейсван
+THE BOYZ :: зе бойз
+ZEROBASEONE :: zb1 | зеробейсван | zerobaseone band
 RIIZE :: райз
-BOYNEXTDOOR :: boynextdoor | бойнекстдор
+BOYNEXTDOOR :: бойнекстдор
 ILLIT :: иллит
 BABYMONSTER :: бейбимонстер
 KATSEYE :: кэтсай
 TWS :: ти дабл ю эс
-Kep1er :: kep1er | кеплер
+Kep1er :: кеплер
 MAMAMOO :: мамаму
 IU :: ай ю
 Taeyeon :: тэён
@@ -124,58 +124,57 @@ Sunmi :: сонми
 Hwasa :: хваса
 Chungha :: чонха
 Hyuna :: хёна
-Arijit Singh :: arijitsingh | ариджит сингх
-Sonu Nigam :: sonunigam | сону нигам
-Shreya Ghoshal :: shreyaghoshal | шрея гошал
-Neha Kakkar :: nehakakkar | неха каккар
-Badshah :: бадшах
-Diljit Dosanjh :: diljitdosanjh | diljit | дилджит досандж
-AP Dhillon :: apdhillon | ap dhillon | эй пи диллон
-Sidhu Moose Wala :: sidhumoosewala | sidhu | сидху муз вала
-Karan Aujla :: karanaujla | каран оджла
-Shubh :: шубх
-Divine :: дивайн
-A.R. Rahman :: arrahman | a r rahman | ар рехман
-Pritam :: притам
-Amit Trivedi :: amittrivedi | амит триведи
-Atif Aslam :: atifaslam | атиф аслам
-Rahat Fateh Ali Khan :: rahatfatehalikhan | рахат фатех али хан
-Nusrat Fateh Ali Khan :: nusratfatehalikhan | нусрат фатех али хан
-Lata Mangeshkar :: latamangeshkar | лата мангешкар
-Kishore Kumar :: kishorekumar | кишор кумар
-Mohammed Rafi :: mohammedrafi | мохаммед рафи
-Anirudh Ravichander :: anirudh | анирудх
-Burna Boy :: burnaboy | берна бой
+Arijit Singh :: ариджит сингх | arijitsingh band
+Sonu Nigam :: сону нигам | sonunigam band
+Shreya Ghoshal :: шрея гошал | shreyaghoshal band
+Neha Kakkar :: неха каккар | nehakakkar band
+Badshah :: бадшах | badshah band | aditya prateek singh sisodia
+Diljit Dosanjh :: diljit | дилджит досандж | diljitdosanjh band
+AP Dhillon :: эй пи диллон | apdhillon band | amritpal singh dhillon
+Sidhu Moose Wala :: sidhu | сидху муз вала | sidhumoosewala band | moosewala
+Karan Aujla :: каран оджла | karan aujla band
+Shubh :: шубх | shubh band
+Divine :: дивайн | divine band | vivian fernandes | gully gang
+A.R. Rahman :: ар рехман | allah rakha rahman
+Pritam :: притам | pritam band
+Amit Trivedi :: амит триведи | amit trivedi band
+Atif Aslam :: атиф аслам | atif aslam band
+Rahat Fateh Ali Khan :: рахат фатех али хан | rahatfatehalikhan band
+Nusrat Fateh Ali Khan :: нусрат фатех али хан | nusratfatehalikhan band
+Lata Mangeshkar :: лата мангешкар | lata mangeshkar band
+Kishore Kumar :: кишор кумар | kishore kumar band
+Mohammed Rafi :: мохаммед рафи | mohd rafi | mohammedrafi band
+Anirudh Ravichander :: anirudh | анирудх | anirudhravichander band
+Burna Boy :: берна бой
 Wizkid :: визкид
 Davido :: давидо
 Rema :: рема
-Fireboy DML :: fireboydml | fireboy | файрбой
+Fireboy DML :: fireboy | файрбой
 Asake :: асаке
-Omah Lay :: omahlay | ома лей
+Omah Lay :: ома лей
 CKay :: си кей
 Tems :: темс
-Ayra Starr :: ayrastarr | ayra starr | айра стар
-Tiwa Savage :: tiwasavage | тива саваж
-Yemi Alade :: yemialade | йеми аладе
-Diamond Platnumz :: diamondplatnumz | даймонд платнумз
-Mr Eazi :: mreazi | мистер изи
-Adekunle Gold :: adekunlegold | адекунле голд
+Ayra Starr :: айра стар
+Tiwa Savage :: тива саваж
+Yemi Alade :: йеми аладе
+Diamond Platnumz :: даймонд платнумз | diamondplatnumz band
+Mr Eazi :: мистер изи
+Adekunle Gold :: адекунле голд
 Simi :: сими
 Olamide :: оламиде
-Kizz Daniel :: kizzdaniel | кизз дэниел
-Fela Kuti :: felakuti | фела кути
+Kizz Daniel :: кизз дэниел
+Fela Kuti :: фела кути
 Tyla :: тайла
-Uncle Waffles :: unclewaffles | анкл ваффлс
-Kabza De Small :: kabzadesmall | кабза де смалл
-DJ Maphorisa :: djmaphorisa | maphorisa | диджей мафориса
+Uncle Waffles :: анкл ваффлс | unclewaffles band
+Kabza De Small :: кабза де смалл | kabzadesmall band
+DJ Maphorisa :: maphorisa | диджей мафориса
 Focalistic :: фокалистик
-Nasty C :: nastyc | насти си
-Cassper Nyovest :: casspernyovest | каспер ньовест
-Black Coffee :: blackcoffee | блэк кофе
-Master KG :: masterkg | мастер кг
-Sho Madjozi :: shomadjozi | шо маджози
+Nasty C :: насти си | nastyc band | junior david ngcobo | nasty c sa
+Cassper Nyovest :: каспер ньовест | casspernyovest band | refiloe maele
+Black Coffee :: блэк кофе | blackcoffee band | nkosinathi maphumulo | blackcoffeemusic band
+Master KG :: мастер кг | masterkg band | kgaogelo moagi
+Sho Madjozi :: шо маджози | shomadjozi band
 
-TV Girl :: tvgirl | tv girl | тв герл
-T-Pain :: tpain | t pain | ти пейн
-P!nk :: pink | p nk | пинк
-Mareux :: mareux
+TV Girl :: тв герл
+T-Pain :: ти пейн
+P!nk :: p nk | пинк

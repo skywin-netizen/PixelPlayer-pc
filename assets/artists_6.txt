@@ -1,0 +1,250 @@
+# PixelPlayer artist alias database - part 6: electronic, house, techno, drum & bass, dubstep,
+# trance, phonk, drift phonk, hyperpop, digicore, PC music
+# Format: Canonical Name :: alias | alias | ...
+
+# ── electronic / idm / downtempo ──
+Fatboy Slim :: norman cook
+The Crystal Method :: crystal method | ken jordan
+The Orb :: alex paterson
+Orbital :: orbital band | phil hartnoll | paul hartnoll
+Underworld :: underworld band | karl hyde
+Leftfield :: leftfield band | neil barnes
+Squarepusher :: squarepusher band | tom jenkinson
+Autechre :: autechre band | sean booth | rob brown
+Floating Points :: floatingpoints band | sam shepherd
+Caribou :: caribou band | dan snaith
+Burial :: burial band | william bevan
+Mount Kimbie :: mountkimbie band | kai campos
+James Blake :: jamesblake band
+Thom Yorke :: thomyorke band
+Atoms for Peace :: atomsforpeace band
+
+# ── house / techno / trance ──
+Duke Dumont :: adam dyment
+Route 94 :: route94 band | rowan tyler jones
+Gorgon City :: gorgoncity band | kye gibbon | matt robson
+Claptone :: claptone band
+Solomun :: solomun band | mladen solomun
+Âme :: ame band | frank wiedemann | kristian raedle
+Dixon :: dixon band | steffen berkhahn
+Tale of Us :: carmine conetta | matteo milleri
+Mind Against :: mindagainst band
+Adriatique :: adriatique band | adrian shala | adrian krusi
+Hot Since 82 :: daley padley
+Patrick Topping :: patricktopping band
+Michael Bibi :: michaelbibi band
+Sonny Fodera :: sonnyfodera band
+Odd Mob :: oddmob band
+Noizu :: noizu band
+Vintage Culture :: lukas ruiz
+KVSH :: kvsh band
+Bruno Be :: brunobe band
+Mochakk :: mochakk band | pedro almeida
+Cloonee :: cloonee band
+Matroda :: matroda band | ante ago
+Wax Motif :: daniel chien
+Habstrakt :: habstrakt band | adam ronen
+AC Slater :: aaron carmichael
+Dr. Fresch :: anthony fresca
+Tchami :: tchami band | martin bresso
+Malaa :: malaa band
+Dombresky :: dombresky band | quentin dombresky
+Loge21 :: loge21 band
+SebastiAn :: sebastian band | sebastian akcchote
+Breakbot :: breakbot band | thibaut berland
+Boys Noize :: alex ridha
+Digitalism :: digitalism band | jens moelle | ismail tüfekçi
+The Bloody Beetroots :: bloody beetroots | sir bob cornelius | simone cogo
+Wolfgang Gartner :: wolfganggartner band | joey youngman
+Eric Prydz :: ericprydz band | pryda | cirez d
+Axwell :: axwell band | axel heddfross
+Steve Angello :: steveangello band
+Sebastian Ingrosso :: sebastianingrosso band
+Nicky Romero :: nickyromero band
+Don Diablo :: dondiablo band | don pepijn schipper
+Oliver Heldens :: oliverheldens band | hi lo
+Mike Williams :: mike williams dj
+Jay Hardway :: jayhardway band
+Blasterjaxx :: blasterjaxx band | thom jongkind
+Dimitri Vegas & Like Mike :: dimitri vegas and like mike | dvlm | dimitri vegas | like mike
+Bassjackers :: bassjackers band | ralph van den corput
+KSHMR :: kshmr band | naresh kamath
+Vinai :: vinai band | alessandro vignali | andrea vignali
+Ummet Ozcan :: ummetozcan band
+Slushii :: slushii band | julian scanlan
+San Holo :: sanholo band | sander van dijck
+Louis the Child :: robert hauldren | freddy kennicott
+What So Not :: whatsonot band | chris emerson
+Bob Moses :: bobmoses band | tom howie | jimmy vallance
+Big Wild :: bigwild band | jackson stelhaus
+Petit Biscuit :: petitbiscuit band | mehdi benjelloun
+Kasbo :: kasbo band | carl garske
+Jai Wolf :: jaiwolf band | sajeeb jakub
+Madeon :: hugo leclercq | madeon band
+Porter Robinson :: porterrobinson band
+Virtual Self :: virtualself band
+Grant :: grant band | grant bowtie
+Lione :: lione band
+SLUMBERJACK :: slumberjack band | fletcher eyre | morgan then
+Graves :: graves band | christian meehan
+KRANE :: krane band | zach meier
+Alexander Lewis :: alexanderlewis band | alex lewis
+Ekali :: ekali band | nathan shaw
+Medasin :: medasin band | grant nelson
+DROELOE :: droeloe band | vincent riebergen
+Sam Gellaitry :: samgellaitry band
+Swindail :: swindail band
+Lido :: lido band | peder losnegård
+Cashmere Cat :: cashmerecat band | magnus høybye
+Trippy Turtle :: trippyturtle band
+Djemba Djemba :: djembadjemba band
+Mr. Carmack :: aaron carmack
+Stooki Sound :: stookisound band
+Hucci :: hucci band | tyler coombs
+StéLouse :: stelouse band | rehn
+Rustie :: rustie band | russell whyte
+Hudson Mohawke :: hudsonmohawke band | ross birchard
+TNGHT :: tnght band
+Lunice :: lunice band
+Baauer :: baauer band | harry rodrigues
+RL Grime :: rl grime band | henry steinway
+A-Trak :: atrak band | alain macklovitch
+Joyryde :: joyryde band | john ford
+Eptic :: eptic band | michael bella
+MUST DIE! :: must die | mustdie band | lee bates
+Zomboy :: zomboy band | joshua mellody
+Excision :: excision band | jeff abel
+Downlink :: downlink band | sean hansen
+Datsik :: datsik band | travis huber
+Bassnectar :: bassnectar band | lorin ashton
+Zeds Dead :: zeds dead band | dylan mamid | zach rapp rovinsky
+Adventure Club :: adventure club band | christian skoog | leighton callander
+Mitis :: mitis band
+Crystal Skies :: crystalskies band | britian holm | justin ashe
+Trivecta :: trivecta band | sam dobkin
+Kill the Noise :: killthenoise band | jacob stubbs
+Feed Me :: feedme band | jon gooch | spro
+Knife Party :: knifeparty band | rob swire | gareth mcgrillen
+Pendulum :: pendulum band
+Netsky :: netsky band | boris daenen
+Sub Focus :: subfocus band | nick douwma
+Dimension :: dimension dnb | robert etheridge | dimension japan | dimension band japan
+Wilkinson :: wilkinson dnb | mark wilkinson
+Andy C :: andyc band | andrew clarke
+Camo & Krooked :: camo and krooked | camokrooked band | markus wagner | reinhard rietsch
+Metrik :: metrik band | tom mundell
+Friction :: friction dnb | ed keeley
+Kove :: kove band | jasper jones
+Fred V & Grafix :: fred v and grafix | fredvgrafix band | fred vahrman | josh jackson
+Hybrid Minds :: hybridminds band | matt lowe | josh white
+Logistics :: logistics band | matt gresham
+Nu:Logic :: nuelogic band | dan gresham
+High Contrast :: highcontrast band | lincoln barrett
+London Elektricity :: londonelektricity band | tony colman
+Danny Byrd :: dannybyrd band
+Brookes Brothers :: brookesbrothers band | dan brookes | phil brookes
+Culture Shock :: culture shock dnb | james pickles
+1991 :: 1991 band | alexander shaw
+A.M.C :: amc dnb | alex cox
+Turno :: turno band | jonathan turner
+Bou :: bou band | omar bou
+Kanine :: kanine band | george hancock
+Bru-C :: bru c band | bruce
+Sigma :: sigma dnb | cam edwards | joe lenzie
+Chase & Status :: chase and status | chaseandstatus band | saul milton | will kennel
+Shy FX :: shyfx band | andrew williams
+DJ Fresh :: djfresh band | daniel stein | dj fresh sa
+Roni Size :: ronisize band | roni size and reprazent
+Goldie :: goldie drum and bass | clifford price
+LTJ Bukem :: ltjbukem band | danny williamson
+Photek :: photek band | rupert parkes
+Adam F :: adamf band
+Bad Company UK :: badcompanyuk band | bad company dnb
+Ed Rush & Optical :: ed rush and optical | ed rush | nick hempstead
+Noisia :: noisia band | thijs de vlieger | martijn van sonder
+Black Sun Empire :: black sun empire band | rene verdult | micha heyboer
+The Upbeats :: theupbeats band | dylan jones | jeremy glenn
+Spor :: spor band
+Calibre :: calibre band | dominick martin
+Alix Perez :: alixperez band
+Spectrasoul :: spectrasoul band | dave hicks | jack stevens
+LSB :: lsb dnb | luke beauchamp
+Halogenix :: halogenix band | laurence may
+Ivy Lab :: ivylab band | sabre | stray
+Dense & Pika :: dense and pika | denseandpika band
+Bicep :: bicep band | matt mcbride | andy ferguson
+Overmono :: overmono band | tom russell | ed russell
+Ross from Friends :: rossfromfriends band | felix clary weatherall
+Barry Can't Swim :: barrycantswim band | joshua main
+Romy :: romy madley croft
+Confidence Man :: confidenceman band | janet planet | sugar bones
+
+# ── phonk / drift / trap-metal adjacent ──
+Kordhell :: kordhell band | mick kenney
+Ghostface Playa :: ghostface playa band
+Freddie Dredd :: freddie dredd band | ryan owens
+MC ORSEN :: mcorsen band
+ZWE1HVNDXR :: zweihander band
+FЯEЯi :: freri | fяeяi band
+Pharmacist :: pharmacist phonk | pharmacist beats
+Lil Texas :: lil texas band | cole hall
+DJ Paul :: dj paul memphis | dj paul band
+Juicy J :: juicyj band
+Three 6 Mafia :: 36 mafia | three6mafia band | triple six mafia
+Tommy Wright III :: tommy wright iii band
+SpaceGhostPurrp :: space ghost purrp band
+Lil Ugly Mane :: lil ugly mane band | travis miller
+City Morgue :: citymorgue band | zilla killa
+ZillaKami :: zillakami band
+Scarlxrd :: scarlxrd band | marius listhrop
+KAMAARA :: kamaara band
+BVDLVD :: bvdlvd band
+Gizmo :: gizmo band | gizmo phonk
+Sxmpra :: sxmpra band
+PlayaPhonk :: playa phonk band
+Hensonn :: hensonn band
+MoonDeity :: moondeity band
+Yugoshake :: yugoshake band
+SXCRED :: sxcred band
+Dxrk :: dxrk band | dxrk ダーク
+Ramirez :: ramirez phonk | ramirez band
+Lil Tracy :: liltracy band
+Fat Nick :: fatnick band
+Jasiah :: jasiah band
+Nascar Aloe :: nascar aloe band
+Toky's Revenge :: tokysrevenge band | tokyo s revenge
+Kill Ebola :: kill ebola band
+Ducko McFli :: duckomcfli band
+9lives :: 9lives band
+Glaring :: glaring band
+nosgov :: nosgov band
+Doll.ia :: dollia band
+Lil Aaron :: lilaaron band
+Lil Mariko :: lilmariko band
+
+# ── hyperpop / PC music / digicore / drain gang ──
+SOPHIE :: sophie xeon | sophie band
+AG Cook :: ag cook band | alexander guy cook
+EASYFUN :: easyfun band | finn keane
+Danny L Harle :: dannylharle band
+Caroline Polachek :: carolinepolachek band | ramona lisa
+Eartheater :: eartheater band | alexandra drewchin
+Arca :: arca band | alejandra ghersi
+Lafawndah :: lafawndah band
+Shygirl :: shygirl band
+Sega Bodega :: segabodega band
+CouCou Chloe :: coucouchloe band
+Oklou :: oklou band | marylou mayniel
+Yves Tumor :: yvestumor band | sean bowie
+Whitearmor :: whitearmor band
+Gud :: gud band
+Drain Gang :: draingang band
+Sad Boys :: sad boys band
+Hannah Diamond :: hannahdiamond band
+GFOTY :: gfoty band
+Planet 1999 :: planet1999 band
+Umru :: umru band
+Alice Longyu Gao :: alicelongyugao band
+Alice Glass :: aliceglass band
+HEALTH :: health band | jacob duszik
+Purity Ring :: purityring band | megan james | corin rod dick

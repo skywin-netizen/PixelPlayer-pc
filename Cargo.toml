@@ -1,8 +1,8 @@
-[package]
+﻿[package]
 name = "pixelplayer-pc"
-version = "0.1.4-beta"
+version = "0.1.5-beta"
 edition = "2021"
-description = "PixelPlayer for the desktop — a lightweight folder-scoped music player with PixelPlayer's Material 3 Expressive design"
+description = "PixelPlayer for the desktop вЂ” a lightweight folder-scoped music player with PixelPlayer's Material 3 Expressive design"
 license = "GPL-3.0-or-later"
 
 [dependencies]

@@ -157,20 +157,39 @@ pub fn guess_from_filename(stem: &str) -> Option<NameGuess> {
     None
 }
 
-/// File-name guess + alias-database cleanup. First the five separator patterns
-/// (`Artist - Title`, dashes, pipes, brackets, numbered), then a known artist name glued to the
-/// title (`T-Pain Buy U a Drank`, `pastel ghost iris`). The artist is canonicalized through the
-/// nickname DB, so `p4stel gh0st - iris` becomes `Pastel Ghost` + `iris`.
+/// File-name guess + alias-database cleanup. Upload noise is removed first (`(Official Video)`,
+/// `[Lyrics]`, `prod. by ...`, leading track numbers), then the DB decides which side of a
+/// separator is the artist: `Artist - Title`, `Title - Artist` (`iris - pastel ghost` ->
+/// Pastel Ghost + `iris`), dashes, pipes, brackets, numbered files, and a known nick glued to
+/// the title (`T-Pain Buy U a Drank`, `pastel ghost iris`).
 pub fn guess_metadata(stem: &str) -> Option<NameGuess> {
-    if let Some(mut g) = guess_from_filename(stem) {
-        g.artist = crate::artists_db::resolve_artist_field(&g.artist);
-        return Some(g);
+    use crate::artists_db as db;
+    let raw = stem.trim();
+    if raw.is_empty() {
+        return None;
     }
-    let m = crate::artists_db::detect_in_title(stem)?;
+    let (track, body_raw) = match strip_track_prefix(raw) {
+        Some((n, rest)) => (Some(n), rest),
+        None => (None, raw.to_owned()),
+    };
+    let cleaned = db::clean_title(&body_raw);
+    let body = if cleaned.is_empty() { body_raw.trim().to_owned() } else { cleaned };
+    if let Some(m) = db::detect_artist_in_title(&body) {
+        return Some(NameGuess {
+            artist: m.artist,
+            title: Some(m.title),
+            track,
+        });
+    }
+    // Unknown artist: keep the structural pattern as a display hint (never written unless the
+    // DB recognizes the artist).
+    let g = guess_from_filename(&body)?;
+    let artist = db::resolve_artist_field(&g.artist);
+    let title = g.title.as_deref().map(db::clean_title).filter(|t| !t.is_empty());
     Some(NameGuess {
-        artist: m.artist.to_owned(),
-        title: Some(m.rest),
-        track: None,
+        artist,
+        title,
+        track: track.or(g.track),
     })
 }
 
@@ -415,136 +434,212 @@ fn read_song_inner(
         album_artist = None;
     }
 
-    // File-name guess: five separator patterns, then a known nick glued to the title.
+    use crate::artists_db as db;
+
+    // File-name hint: DB-aware orientation of separators, upload noise removed.
     let stem_guess = guess_metadata(&stem);
-    let guess_known = stem_guess
-        .as_ref()
-        .map(|g| crate::artists_db::resolve_artist(&g.artist).is_some())
-        .unwrap_or(false);
+    let hint_artist: Option<String> = stem_guess.as_ref().and_then(|g| {
+        let (canon, any) = db::resolve_artist_field_checked(&g.artist);
+        if any {
+            Some(canon)
+        } else {
+            None
+        }
+    });
 
-    let mut artist_from_db = false;
-    let mut title_from_db = false;
-    let mut artist_from_guess = false;
-    let mut title_from_guess = false;
+    let mut title = title;
+    let mut artist = artist;
+    let mut album_artist = album_artist;
+
+    let mut artist_db = false; // final artist is backed by the DB
+    let mut title_db = false; // final title came from DB detection / known file-name guess
+    let mut title_noise = false; // title lost upload noise
     let mut track_from_guess = false;
-    let mut artist_escaped = false;
-    let mut artist_recognized = false;
+    let mut meta_known: Option<String> = None;
 
-    // ── artist tag: canonicalize aliases/collaborations, or split an embedded "Artist - Title"
+    // ── 1. artist tag: canonicalize aliases and collaborations
     if let Some(a) = artist.clone() {
-        let canon = crate::artists_db::resolve_artist_field(&a);
-        if canon != a.trim() {
-            artist = Some(canon);
-            artist_from_db = true;
-            artist_recognized = true;
-        } else if let Some(m) = crate::artists_db::detect_in_title(&a) {
-            let title_matches = title
-                .as_deref()
-                .map(|t| crate::artists_db::same_key(t, &m.rest))
-                .unwrap_or(true);
-            if title_matches {
-                artist = Some(m.artist.to_owned());
-                artist_from_db = true;
-                artist_recognized = true;
-                artist_escaped = true;
-                title_from_db = true;
-                title = Some(m.rest);
+        let (canon, any) = db::resolve_artist_field_checked(&a);
+        if any {
+            meta_known = Some(canon.clone());
+            if canon != a.trim() {
+                artist = Some(canon);
+                artist_db = true;
             }
         }
     }
-
-    // ── swapped tags: title holds a known nick, artist holds the song title; filename agrees
-    if !artist_recognized {
-        if let (Some(a), Some(t)) = (artist.clone(), title.clone()) {
-            if let Some(canon) = crate::artists_db::resolve_artist(&t) {
-                if let Some(g) = &stem_guess {
-                    let guessed_artist = crate::artists_db::resolve_artist(&g.artist);
-                    let title_agrees = g
-                        .title
-                        .as_deref()
-                        .map(|gt| crate::artists_db::same_key(gt, &a))
-                        .unwrap_or(false);
-                    if guessed_artist == Some(canon) && title_agrees {
-                        artist = Some(canon.to_owned());
-                        title = g.title.clone();
-                        artist_from_db = true;
-                        title_from_db = true;
-                        artist_escaped = true;
-                        artist_recognized = true;
-                    }
-                }
-            }
-        }
-    }
-
-    // ── no artist: a known nick prefix in the title tag wins, then the filename patterns
-    if artist.is_none() {
-        if let Some(t) = title.clone() {
-            if let Some(m) = crate::artists_db::detect_in_title(&t) {
-                title = Some(m.rest);
-                title_from_db = true;
-                artist = Some(m.artist.to_owned());
-                artist_from_db = true;
-                artist_recognized = true;
-            }
-        }
-        if artist.is_none() {
-            if let Some(g) = &stem_guess {
-                artist = Some(g.artist.clone());
-                artist_from_guess = true;
-                artist_recognized = guess_known;
-            }
-        }
-    }
-    let _ = artist_recognized;
-
-    // ── title tag repeats the artist name (with or without a dash), or is only the artist name
-    if let (Some(a), Some(t)) = (artist.clone(), title.clone()) {
-        let mut rest = crate::artists_db::strip_known_prefix(&t, &a);
-        if rest.is_none() {
-            if let Some((first, _)) = a.split_once(',') {
-                rest = crate::artists_db::strip_known_prefix(&t, first.trim());
-            }
-        }
-        if let Some(rest) = rest {
-            title = Some(rest);
-            title_from_db = true;
-        } else if crate::artists_db::same_key(&t, &a) {
-            // Title is only the nick; the filename (artist - title) holds the real song title.
-            if let Some(g) = &stem_guess {
-                if let (Some(gt), Some(ga)) = (g.title.as_deref(), crate::artists_db::resolve_artist(&g.artist)) {
-                    if ga == crate::artists_db::resolve_artist(&a).unwrap_or(a.as_str()) {
-                        title = Some(gt.to_owned());
-                        title_from_guess = true;
-                    }
-                }
-            }
-        }
-    }
-
-    // ── album artist: canonicalize separately; mirror the artist when it held the same string
     if let Some(aa) = album_artist.clone() {
-        let canon = crate::artists_db::resolve_artist_field(&aa);
-        if canon != aa.trim() {
+        let (canon, any) = db::resolve_artist_field_checked(&aa);
+        if any && canon != aa.trim() {
             album_artist = Some(canon);
-        } else if artist_escaped {
-            if let (Some(ra), Some(ar)) = (raw_artist.as_deref(), artist.as_deref()) {
-                if crate::artists_db::same_key(&aa, ra) {
-                    album_artist = Some(ar.to_owned());
+        }
+    }
+
+    // ── 2. artist tag itself holds "Artist - Title" / "Title - Artist"
+    if meta_known.is_none() {
+        if let Some(a) = artist.clone() {
+            if let Some(m) = db::detect_artist_in_title(&a) {
+                let title_ok = match &title {
+                    None => true,
+                    Some(t) => db::same_key(&db::clean_title(t), &m.title),
+                };
+                if title_ok {
+                    artist = Some(m.artist.clone());
+                    meta_known = Some(m.artist.clone());
+                    artist_db = true;
+                    if title.is_none() {
+                        title = Some(m.title);
+                        title_db = true;
+                    }
                 }
             }
         }
     }
 
-    // ── fallbacks: title from the filename guess then stem; track from a numbered filename
-    if title.is_none() {
-        if let Some(gt) = stem_guess.as_ref().and_then(|g| g.title.as_ref()) {
-            title = Some(gt.clone());
-            title_from_guess = true;
+    // ── 3. swapped tags: the title is only a known artist nick, the artist tag is the song title
+    if meta_known.is_none() {
+        if let Some(t) = title.clone() {
+            let t_clean = db::clean_title(&t);
+            let (t_canon, t_any) = db::resolve_artist_field_checked(&t_clean);
+            if t_any {
+                let raw_artist_clean = artist
+                    .as_deref()
+                    .map(db::clean_title)
+                    .unwrap_or_default();
+                let stem_title = stem_guess.as_ref().and_then(|g| g.title.clone());
+                let stem_backed = hint_artist.as_deref() == Some(t_canon.as_str()) && stem_title.is_some();
+                let new_title = if !raw_artist_clean.is_empty() {
+                    Some(raw_artist_clean)
+                } else if stem_backed {
+                    stem_title
+                } else {
+                    None
+                };
+                if let Some(nt) = new_title {
+                    if !nt.is_empty() && !db::same_key(&nt, &t_canon) {
+                        artist = Some(t_canon.clone());
+                        title = Some(nt);
+                        meta_known = Some(t_canon);
+                        artist_db = true;
+                        title_db = true;
+                    }
+                }
+            }
+        }
+    }
+
+    // ── 4. title: clean upload noise, find the artist occurrence, reconcile with the tag artist
+    let raw_title_clean = title.as_deref().map(|t| {
+        let c = db::clean_title(t);
+        if c.is_empty() {
+            t.trim().to_owned()
+        } else {
+            c
+        }
+    });
+    let title_detect = title.as_deref().and_then(db::detect_artist_in_title);
+    if let Some(t) = title.clone() {
+        if let Some(d) = title_detect {
+            let meta_matches = meta_known
+                .as_deref()
+                .map(|m| db::field_has_artist(m, &d.artist) || db::field_has_artist(&d.artist, m))
+                .unwrap_or(false);
+            if meta_matches {
+                // The title and the tags name the same artist: drop the artist from the title.
+                if d.title != t.trim() {
+                    title = Some(d.title);
+                    title_db = true;
+                }
+            } else if meta_known.is_none() {
+                // Tag artist is missing or not in the DB (uploader / junk): trust the title.
+                artist = Some(d.artist.clone());
+                meta_known = Some(d.artist);
+                title = Some(d.title);
+                artist_db = true;
+                title_db = true;
+            } else {
+                // The tag names a different known artist than the title. The title artist wins and
+                // the metadata artist is replaced, unless the file name itself backs the tag
+                // (`TV Girl - something` with title `Pastel Ghost - iris` keeps TV Girl).
+                let hint_matches_title = hint_artist
+                    .as_deref()
+                    .map(|h| db::same_key(h, &d.artist))
+                    .unwrap_or(false);
+                let hint_matches_meta = hint_artist
+                    .as_deref()
+                    .map(|h| db::field_has_artist(meta_known.as_deref().unwrap_or(""), h))
+                    .unwrap_or(false);
+                if hint_matches_meta && !hint_matches_title {
+                    let cleaned = raw_title_clean.clone().unwrap_or_else(|| t.trim().to_owned());
+                    if !cleaned.is_empty() && cleaned != t.trim() {
+                        title = Some(cleaned);
+                        title_noise = true;
+                    }
+                } else {
+                    artist = Some(d.artist.clone());
+                    meta_known = Some(d.artist);
+                    title = Some(d.title);
+                    artist_db = true;
+                    title_db = true;
+                }
+            }
+        } else {
+            let cleaned = raw_title_clean.clone().unwrap_or_else(|| t.trim().to_owned());
+            if !cleaned.is_empty() && cleaned != t.trim() {
+                title = Some(cleaned);
+                title_noise = true;
+            }
+        }
+    }
+
+    // ── 5. still no DB-recognized artist: a known artist from the file name fills / replaces it
+    if meta_known.is_none() {
+        if let Some(h) = hint_artist.clone() {
+            let artist_missing = artist.is_none();
+            let corroborated = match (&title, stem_guess.as_ref().and_then(|g| g.title.as_ref())) {
+                (None, _) => true,
+                (Some(t), Some(gt)) => db::same_key(&db::clean_title(t), gt),
+                _ => false,
+            };
+            if artist_missing || title.is_none() || corroborated {
+                artist = Some(h.clone());
+                meta_known = Some(h);
+                artist_db = true;
+                if title.is_none() {
+                    if let Some(gt) = stem_guess.as_ref().and_then(|g| g.title.clone()) {
+                        title = Some(gt);
+                        title_db = true;
+                    }
+                }
+            }
+        }
+    }
+
+    // ── 6. title is only the artist name, or missing: song title comes from the file name
+    if let Some(a) = artist.clone() {
+        if let Some(t) = title.clone() {
+            if db::same_key(&db::clean_title(&t), &a) {
+                if let Some(gt) = stem_guess.as_ref().and_then(|g| g.title.clone()) {
+                    let same_artist = hint_artist
+                        .as_deref()
+                        .map(|h| db::field_has_artist(&a, h))
+                        .unwrap_or(false);
+                    if same_artist && !db::same_key(&gt, &t) {
+                        title = Some(gt);
+                        title_db = true;
+                    }
+                }
+            }
         }
     }
     if title.is_none() {
-        title = Some(stem.clone());
+        if let Some(gt) = stem_guess.as_ref().and_then(|g| g.title.clone()) {
+            let known_guess = hint_artist.is_some();
+            title = Some(gt);
+            if known_guess {
+                title_db = true;
+            }
+        }
     }
     if track.is_none() {
         if let Some(t) = stem_guess.as_ref().and_then(|g| g.track) {
@@ -553,19 +648,37 @@ fn read_song_inner(
         }
     }
 
-    let artist_final = artist.unwrap_or_else(|| "Unknown Artist".into());
+    // Unknown-artist file-name hints are shown but never written.
+    let artist_display = match &artist {
+        Some(a) => a.clone(),
+        None => stem_guess
+            .as_ref()
+            .map(|g| g.artist.clone())
+            .unwrap_or_else(|| "Unknown Artist".into()),
+    };
     let title_final = title.unwrap_or_else(|| stem.clone());
 
-    // ── decide what to write back into the file tag (only DB-backed corrections)
-    let mut fix = TagFix::default();
-    if (artist_from_db || (artist_from_guess && guess_known)) && raw_artist.as_deref() != Some(artist_final.as_str()) {
-        fix.artist = Some(artist_final.clone());
+    // Album artist mirrors the artist when it repeated the old artist tag (e.g. uploader junk).
+    if let (Some(aa_raw), Some(ra), Some(ar)) = (raw_album_artist.as_deref(), raw_artist.as_deref(), artist.as_deref()) {
+        if artist_db && db::same_key(aa_raw, ra) && album_artist.as_deref() != Some(ar) {
+            album_artist = Some(ar.to_owned());
+        }
     }
-    if (title_from_db || (title_from_guess && guess_known)) && raw_title.as_deref() != Some(title_final.as_str()) {
+
+    // ── decide what to write back into the file tag (only DB-backed corrections + noise cleanup)
+    let mut fix = TagFix::default();
+    if artist_db {
+        if let Some(a) = &artist {
+            if raw_artist.as_deref().map(|s| s.trim()) != Some(a.as_str()) {
+                fix.artist = Some(a.clone());
+            }
+        }
+    }
+    if (title_db || title_noise) && raw_title.as_deref().map(|s| s.trim()) != Some(title_final.as_str()) {
         fix.title = Some(title_final.clone());
     }
     if let Some(aa) = &album_artist {
-        if raw_album_artist.as_deref() != Some(aa.as_str()) {
+        if raw_album_artist.as_deref().map(|s| s.trim()) != Some(aa.as_str()) {
             fix.album_artist = Some(aa.clone());
         }
     }
@@ -624,11 +737,11 @@ fn read_song_inner(
                 Song {
                     path: path.to_string_lossy().to_string(),
                     title: title_final.clone(),
-                artist: artist_final.clone(),
-                album: album.unwrap_or_else(|| "Unknown Album".into()),
-                album_artist: album_artist.unwrap_or_else(|| artist_final.clone()),
-                track,
-                year,
+                    artist: artist_display.clone(),
+                    album: album.unwrap_or_else(|| "Unknown Album".into()),
+                    album_artist: album_artist.unwrap_or_else(|| artist_display.clone()),
+                    track,
+                    year,
                     duration: size as f64 / bytes_per_sec,
                     sample_rate,
                     bit_depth,
@@ -646,9 +759,9 @@ fn read_song_inner(
     let song = Song {
         path: path.to_string_lossy().to_string(),
         title: title_final,
-        artist: artist_final.clone(),
+        artist: artist_display.clone(),
         album: album.unwrap_or_else(|| "Unknown Album".into()),
-        album_artist: album_artist.unwrap_or(artist_final),
+        album_artist: album_artist.unwrap_or(artist_display),
         track,
         year,
         duration,
@@ -1033,6 +1146,231 @@ mod tests {
         let raw = probe_song(&p6b).unwrap();
         assert_eq!(raw.artist, "Unknown Artist");
         assert_eq!(raw.title, "z");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn raw_title_artist_aa(path: &Path) -> (Option<String>, Option<String>, Option<String>) {
+        use lofty::file::TaggedFileExt;
+        use lofty::tag::{Accessor, ItemKey};
+        let tagged = lofty::probe::Probe::open(path).unwrap().guess_file_type().unwrap().read().unwrap();
+        let tag = tagged.primary_tag().or_else(|| tagged.first_tag()).expect("tag");
+        (
+            tag.title().map(|s| s.to_string()),
+            tag.artist().map(|s| s.to_string()),
+            tag.get_string(&ItemKey::AlbumArtist).map(|s| s.to_string()),
+        )
+    }
+
+    #[test]
+    fn auto_fix_cleans_noise_uses_title_artist_and_swap() {
+        let dir = std::env::temp_dir().join(format!("ppc_autofix2_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let covers = covers_dir();
+        let mut art = HashMap::new();
+
+        // a) YouTube-style tags: uploader as artist, "title - artist (sped up)" in the title.
+        let p = dir.join("dark beach - pastel ghost (sped up).wav");
+        write_wav(&p);
+        write_tags(
+            &p,
+            &TagEdit {
+                title: "dark beach - pastel ghost (sped up)".into(),
+                artist: "celestexx1020".into(),
+                album: "dark beach - pastel ghost (sped up)".into(),
+                album_artist: "celestexx1020".into(),
+                track: None,
+                year: Some(2023),
+            },
+        )
+        .unwrap();
+        let s = read_and_fix_song(&p, &covers, &mut art).unwrap();
+        assert_eq!(s.artist, "Pastel Ghost");
+        assert_eq!(s.title, "dark beach (sped up)");
+        assert_eq!(s.album_artist, "Pastel Ghost");
+        assert_eq!(s.album, "dark beach - pastel ghost (sped up)"); // album untouched
+        assert_eq!(s.year, Some(2023));
+        let renamed = dir.join("a.wav");
+        std::fs::rename(&p, &renamed).unwrap();
+        let (rt, ra, _) = raw_title_artist_aa(&renamed);
+        assert_eq!(rt.as_deref(), Some("dark beach (sped up)"));
+        assert_eq!(ra.as_deref(), Some("Pastel Ghost"));
+
+        // b) No tags at all; file name is "Title - Artist".
+        let b = dir.join("iris - pastel ghost.wav");
+        write_wav(&b);
+        let s = read_and_fix_song(&b, &covers, &mut art).unwrap();
+        assert_eq!(s.artist, "Pastel Ghost");
+        assert_eq!(s.title, "iris");
+        let rb = dir.join("b.wav");
+        std::fs::rename(&b, &rb).unwrap();
+        let (rt, ra, _) = raw_title_artist_aa(&rb);
+        assert_eq!(rt.as_deref(), Some("iris"));
+        assert_eq!(ra.as_deref(), Some("Pastel Ghost"));
+
+        // c) Same artist in title and tags (alias spelling) + upload noise: strip from title.
+        let c = dir.join("track c.wav");
+        write_wav(&c);
+        write_tags(
+            &c,
+            &TagEdit {
+                title: "tv girl - not allowed (Official Video) [HD]".into(),
+                artist: "tvgirl".into(),
+                album: "Who Really Cares".into(),
+                album_artist: "tvgirl".into(),
+                track: None,
+                year: None,
+            },
+        )
+        .unwrap();
+        let s = read_and_fix_song(&c, &covers, &mut art).unwrap();
+        assert_eq!(s.artist, "TV Girl");
+        assert_eq!(s.title, "not allowed");
+        assert_eq!(s.album_artist, "TV Girl");
+        assert_eq!(s.album, "Who Really Cares");
+        let rc = dir.join("c.wav");
+        std::fs::rename(&c, &rc).unwrap();
+        let (rt, ra, _) = raw_title_artist_aa(&rc);
+        assert_eq!(rt.as_deref(), Some("not allowed"));
+        assert_eq!(ra.as_deref(), Some("TV Girl"));
+
+        // d) Wrong known artist tag; the title and the file name both name the real artist.
+        let d = dir.join("Pastel Ghost - iris.wav");
+        write_wav(&d);
+        write_tags(
+            &d,
+            &TagEdit { title: "Pastel Ghost - iris".into(), artist: "TV Girl".into(), ..Default::default() },
+        )
+        .unwrap();
+        let s = read_and_fix_song(&d, &covers, &mut art).unwrap();
+        assert_eq!(s.artist, "Pastel Ghost");
+        assert_eq!(s.title, "iris");
+        let rd = dir.join("d.wav");
+        std::fs::rename(&d, &rd).unwrap();
+        let (rt, ra, _) = raw_title_artist_aa(&rd);
+        assert_eq!(rt.as_deref(), Some("iris"));
+        assert_eq!(ra.as_deref(), Some("Pastel Ghost"));
+
+        // e) Unknown uploader artist, plain title, file name confirms the real artist.
+        let e = dir.join("T-Pain - Buy U a Drank.wav");
+        write_wav(&e);
+        write_tags(
+            &e,
+            &TagEdit {
+                title: "Buy U a Drank".into(),
+                artist: "SomeUploader".into(),
+                album: "Epiphany".into(),
+                album_artist: "SomeUploader".into(),
+                track: Some(4),
+                year: Some(2007),
+            },
+        )
+        .unwrap();
+        let s = read_and_fix_song(&e, &covers, &mut art).unwrap();
+        assert_eq!(s.artist, "T-Pain");
+        assert_eq!(s.title, "Buy U a Drank");
+        assert_eq!(s.album_artist, "T-Pain");
+        assert_eq!(s.album, "Epiphany");
+        assert_eq!(s.track, Some(4));
+        let re = dir.join("e.wav");
+        std::fs::rename(&e, &re).unwrap();
+        let (_, ra, _) = raw_title_artist_aa(&re);
+        assert_eq!(ra.as_deref(), Some("T-Pain"));
+
+        // f) Swapped tags: the title is only the artist nick, the artist tag holds the song title.
+        let f = dir.join("track f.wav");
+        write_wav(&f);
+        write_tags(
+            &f,
+            &TagEdit { title: "Pastel Ghost".into(), artist: "iris".into(), ..Default::default() },
+        )
+        .unwrap();
+        let s = read_and_fix_song(&f, &covers, &mut art).unwrap();
+        assert_eq!(s.artist, "Pastel Ghost");
+        assert_eq!(s.title, "iris");
+        let rf = dir.join("f.wav");
+        std::fs::rename(&f, &rf).unwrap();
+        let (rt, ra, _) = raw_title_artist_aa(&rf);
+        assert_eq!(rt.as_deref(), Some("iris"));
+        assert_eq!(ra.as_deref(), Some("Pastel Ghost"));
+
+        // g) Unknown artist stays untouched, but upload noise is cleaned from the title.
+        let g = dir.join("track g.wav");
+        write_wav(&g);
+        write_tags(
+            &g,
+            &TagEdit {
+                title: "Local Song (Official Audio) [HD]".into(),
+                artist: "Local Band".into(),
+                album: "Local Album".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let s = read_and_fix_song(&g, &covers, &mut art).unwrap();
+        assert_eq!(s.artist, "Local Band");
+        assert_eq!(s.title, "Local Song");
+        let rg = dir.join("g.wav");
+        std::fs::rename(&g, &rg).unwrap();
+        let (rt, ra, _) = raw_title_artist_aa(&rg);
+        assert_eq!(rt.as_deref(), Some("Local Song"));
+        assert_eq!(ra.as_deref(), Some("Local Band"));
+
+        // i) Wrong known artist tag, no file-name hint: the title artist replaces the tag artist
+        //    and is removed from the title.
+        let i = dir.join("track i.wav");
+        write_wav(&i);
+        write_tags(
+            &i,
+            &TagEdit {
+                title: "Pastel Ghost - iris (Official Audio)".into(),
+                artist: "TV Girl".into(),
+                album_artist: "TV Girl".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let s = read_and_fix_song(&i, &covers, &mut art).unwrap();
+        assert_eq!(s.artist, "Pastel Ghost");
+        assert_eq!(s.title, "iris");
+        assert_eq!(s.album_artist, "Pastel Ghost");
+        let ri = dir.join("i.wav");
+        std::fs::rename(&i, &ri).unwrap();
+        // WAV tags here are RIFF INFO, which has no Album Artist field; the artist itself round-trips.
+        let (rt, ra, _) = raw_title_artist_aa(&ri);
+        assert_eq!(rt.as_deref(), Some("iris"));
+        assert_eq!(ra.as_deref(), Some("Pastel Ghost"));
+
+        // j) Known tag artist backed by the file name: a different known artist in the title does
+        //    not replace it; only upload noise is removed from the title.
+        let j = dir.join("TV Girl - not allowed.wav");
+        write_wav(&j);
+        write_tags(
+            &j,
+            &TagEdit {
+                title: "dark beach - pastel ghost (sped up) (Official Audio)".into(),
+                artist: "TV Girl".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let s = read_and_fix_song(&j, &covers, &mut art).unwrap();
+        assert_eq!(s.artist, "TV Girl");
+        assert_eq!(s.title, "dark beach - pastel ghost (sped up)");
+        // The file name still backs the tag artist, so the file keeps its name.
+        let (rt, ra, _) = raw_title_artist_aa(&j);
+        assert_eq!(rt.as_deref(), Some("dark beach - pastel ghost (sped up)"));
+        assert_eq!(ra.as_deref(), Some("TV Girl"));
+
+        // h) Second pass over corrected files changes nothing.
+        for p in [&renamed, &rb, &rc, &rd, &re, &rf, &rg, &ri, &j] {
+            let m1 = std::fs::metadata(p).unwrap().modified().unwrap();
+            let s1 = read_and_fix_song(p, &covers, &mut art).unwrap();
+            let m2 = std::fs::metadata(p).unwrap().modified().unwrap();
+            assert_eq!(m1, m2, "second pass rewrote {}", p.display());
+            assert_eq!(s1.artist, read_and_fix_song(p, &covers, &mut art).unwrap().artist);
+        }
 
         let _ = std::fs::remove_dir_all(&dir);
     }
