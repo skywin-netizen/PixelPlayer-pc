@@ -1,4 +1,4 @@
-// build.rs — embeds the Material You dark PixelPlayer icon + version info into the exe.
+// build.rs вЂ” embeds the Material You dark PixelPlayer icon + version info into the exe.
 // rc.exe (Windows SDK) chokes on non-ANSI paths, so the .rc/.ico are copied to an ASCII temp dir,
 // compiled there, and the resulting .res is handed to the MSVC linker.
 use std::path::{Path, PathBuf};
@@ -29,8 +29,8 @@ fn find_rc() -> Option<PathBuf> {
 const RC: &str = r#"1 ICON "pixelplayer.ico"
 
 1 VERSIONINFO
-FILEVERSION 0,1,2,0
-PRODUCTVERSION 0,1,2,0
+FILEVERSION 0,1,3,0
+PRODUCTVERSION 0,1,3,0
 FILEFLAGSMASK 0x3fL
 FILEFLAGS 0x0L
 FILEOS 0x40004L
@@ -42,11 +42,11 @@ BEGIN
     BLOCK "040904b0"
     BEGIN
       VALUE "FileDescription", "PixelPlayer for PC"
-      VALUE "FileVersion", "0.1.2.0"
+      VALUE "FileVersion", "0.1.3.0"
       VALUE "InternalName", "pixelplayer-pc"
       VALUE "OriginalFilename", "pixelplayer-pc.exe"
       VALUE "ProductName", "PixelPlayer for PC"
-      VALUE "ProductVersion", "0.1.2.0"
+      VALUE "ProductVersion", "0.1.3.0"
     END
   END
   BLOCK "VarFileInfo"

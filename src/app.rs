@@ -2,6 +2,8 @@
 
 use crate::audio::AudioEngine;
 use crate::covers::{blob_texture, BlobShape, CoverLoader, CoverMsg, Thumb};
+use crate::eq::{self, EqParams};
+use crate::library::{probe_song, write_tags, TagEdit};
 use crate::lyrics::{self, LyricsDoc};
 use crate::model::{cache_path, Settings, Song, Library};
 use crate::palette::seed_from_thumb;
@@ -53,6 +55,19 @@ pub struct MenuState {
     pub song: usize,
     pub x: f32,
     pub y: f32,
+}
+
+/// Open metadata editor modal; fields are edited as text and validated on save.
+#[derive(Clone)]
+pub struct EditorState {
+    pub path: String,
+    pub title: String,
+    pub artist: String,
+    pub album: String,
+    pub album_artist: String,
+    pub track: String,
+    pub year: String,
+    pub error: Option<String>,
 }
 
 pub struct PixelPlayer {
@@ -115,6 +130,8 @@ pub struct PixelPlayer {
     pub sort_rect: Option<egui::Rect>,
 
     pub settings_open: bool,
+    pub eq_open: bool,
+    pub editor: Option<EditorState>,
     pub search_query: String,
     pub search_focus: bool,
     pub toast: Option<Toast>,
@@ -135,22 +152,40 @@ fn load_logo(ctx: &Context) -> Option<TextureHandle> {
 
 impl PixelPlayer {
     pub fn new(cc: &eframe::CreationContext<'_>, cli_folder: Option<PathBuf>) -> Self {
-        let ctx = &cc.egui_ctx;
+        Self::create(&cc.egui_ctx, cli_folder, true)
+    }
+
+    #[cfg(test)]
+    pub fn headless(ctx: &Context) -> Self {
+        Self::create(ctx, None, false)
+    }
+
+    fn create(ctx: &Context, cli_folder: Option<PathBuf>, persistent: bool) -> Self {
         crate::theme::install_fonts(ctx);
         crate::theme::install_style(ctx);
 
-        let mut settings = Settings::load();
+        let mut settings = if persistent { Settings::load() } else { Settings::default() };
         if let Some(f) = cli_folder {
             settings.music_folder = Some(f.to_string_lossy().to_string());
-            settings.save();
+            if persistent {
+                settings.save();
+            }
         }
         let favorites: HashSet<String> = settings.favorites.iter().cloned().collect();
         let brand_scheme = Scheme::brand();
-        let audio = match AudioEngine::new(settings.volume) {
-            Ok(e) => Some(e),
-            Err(_) => None,
+        let audio = if persistent {
+            AudioEngine::new(settings.volume).ok()
+        } else {
+            None
         };
-        let audio_err = if audio.is_none() {
+        if let Some(e) = &audio {
+            e.set_eq(EqParams {
+                enabled: settings.eq_enabled,
+                preamp_db: settings.eq_preamp,
+                gains_db: settings.eq_bands,
+            });
+        }
+        let audio_err = if persistent && audio.is_none() {
             Some("No audio output device found".to_owned())
         } else {
             None
@@ -227,6 +262,8 @@ impl PixelPlayer {
             sort_menu: false,
             sort_rect: None,
             settings_open: false,
+            eq_open: false,
+            editor: None,
             search_query: String::new(),
             search_focus: false,
             toast: None,
@@ -236,7 +273,7 @@ impl PixelPlayer {
             last_frame: Instant::now(),
         };
         // Load the saved library from cache first (instant), then refresh it from disk.
-        if app.settings.music_folder.is_some() {
+        if persistent && app.settings.music_folder.is_some() {
             app.start_scan(ctx);
         }
         app
@@ -993,6 +1030,229 @@ impl PixelPlayer {
         }
     }
 
+    // ───────────────────────── equalizer ─────────────────────────
+
+    pub fn eq_params(&self) -> EqParams {
+        EqParams {
+            enabled: self.settings.eq_enabled,
+            preamp_db: self.settings.eq_preamp,
+            gains_db: self.settings.eq_bands,
+        }
+    }
+
+    /// Push the current EQ settings into the audio engine (takes effect live on the playing track).
+    pub fn push_eq(&mut self) {
+        let params = self.eq_params();
+        if let Some(e) = &self.audio {
+            e.set_eq(params);
+        }
+    }
+
+    pub fn toggle_eq_enabled(&mut self) {
+        self.settings.eq_enabled = !self.settings.eq_enabled;
+        self.push_eq();
+        self.settings.save();
+    }
+
+    pub fn eq_set_preset(&mut self, idx: usize) {
+        if let Some(p) = eq::PRESETS.get(idx) {
+            self.settings.eq_preset = idx as u8;
+            self.settings.eq_bands = p.gains;
+            self.settings.eq_preamp = 0.0;
+            self.settings.eq_enabled = true;
+            self.push_eq();
+            self.settings.save();
+        }
+    }
+
+    pub fn eq_set_band(&mut self, band: usize, db: f32) {
+        if band < eq::BAND_COUNT {
+            self.settings.eq_bands[band] = db.clamp(-eq::MAX_DB, eq::MAX_DB);
+            self.settings.eq_preset = eq::CUSTOM_PRESET;
+            self.push_eq();
+        }
+    }
+
+    pub fn eq_set_preamp(&mut self, db: f32) {
+        self.settings.eq_preamp = db.clamp(-eq::MAX_DB, eq::MAX_DB);
+        self.settings.eq_preset = eq::CUSTOM_PRESET;
+        self.push_eq();
+    }
+
+    /// Persist EQ state after a drag ends (called on pointer release by the EQ panel).
+    pub fn eq_save(&mut self) {
+        self.settings.save();
+    }
+
+    pub fn eq_status_text(&self) -> String {
+        let name = eq::preset_name(self.settings.eq_preset);
+        if self.settings.eq_enabled {
+            if self.settings.eq_preset == 0 {
+                "On · Flat".to_owned()
+            } else {
+                format!("On · {name}")
+            }
+        } else if self.settings.eq_preset == 0 || self.settings.eq_preset == eq::CUSTOM_PRESET {
+            "Off".to_owned()
+        } else {
+            format!("Off · {name}")
+        }
+    }
+
+    // ───────────────────────── metadata editor ─────────────────────────
+
+    pub fn open_editor(&mut self, idx: usize) {
+        let Some(song) = self.lib.songs.get(idx) else { return };
+        let unknown = |v: &str, what: &str| {
+            if v.eq_ignore_ascii_case(what) || v.eq_ignore_ascii_case("unknown") {
+                String::new()
+            } else {
+                v.to_owned()
+            }
+        };
+        self.editor = Some(EditorState {
+            path: song.path.clone(),
+            title: unknown(&song.title, "unknown title"),
+            artist: unknown(&song.artist, "unknown artist"),
+            album: unknown(&song.album, "unknown album"),
+            album_artist: unknown(&song.album_artist, "unknown artist"),
+            track: song.track.map(|t| t.to_string()).unwrap_or_default(),
+            year: song.year.map(|y| y.to_string()).unwrap_or_default(),
+            error: None,
+        });
+        self.menu = None;
+        self.sort_menu = false;
+    }
+
+    fn editor_fail(&mut self, msg: String) {
+        if let Some(ed) = self.editor.as_mut() {
+            ed.error = Some(msg);
+        }
+    }
+
+    /// Validate the editor fields, write them into the file tag, then reload that track.
+    pub fn save_editor(&mut self, ctx: &Context) {
+        let Some(ed) = self.editor.clone() else { return };
+        let edited_path = ed.path.clone();
+        let title = ed.title.trim().to_owned();
+        if title.is_empty() {
+            self.editor_fail("Title cannot be empty".into());
+            return;
+        }
+        let track = match ed.track.trim() {
+            "" => None,
+            t => match t.parse::<u32>() {
+                Ok(n) if n >= 1 && n <= 999 => Some(n),
+                _ => {
+                    self.editor_fail("Track must be a number from 1 to 999".into());
+                    return;
+                }
+            },
+        };
+        let year = match ed.year.trim() {
+            "" => None,
+            y => match y.parse::<u32>() {
+                Ok(n) if n >= 1 && n <= 9999 => Some(n),
+                _ => {
+                    self.editor_fail("Year must be a number like 2024".into());
+                    return;
+                }
+            },
+        };
+        let edit = TagEdit {
+            title,
+            artist: ed.artist.trim().to_owned(),
+            album: ed.album.trim().to_owned(),
+            album_artist: ed.album_artist.trim().to_owned(),
+            track,
+            year,
+        };
+        let path = PathBuf::from(&ed.path);
+        if let Err(e) = write_tags(&path, &edit) {
+            self.editor_fail(e.clone());
+            self.toast(format!("Couldn't save tags: {e}"));
+            return;
+        }
+
+        // Remember where playback / open album / artist views point, then re-key them after rebuild.
+        let cur_path = self.current_song().map(|s| s.path.clone());
+        let queue_paths: Vec<String> = self
+            .queue
+            .iter()
+            .filter_map(|&i| self.lib.songs.get(i).map(|s| s.path.clone()))
+            .collect();
+        let qpos_path = self
+            .queue
+            .get(self.qpos)
+            .and_then(|&i| self.lib.songs.get(i))
+            .map(|s| s.path.clone());
+        let album_key = self
+            .album_open
+            .and_then(|i| self.lib.albums.get(i))
+            .map(|a| (a.artist.to_lowercase(), a.title.to_lowercase()));
+        let artist_key = self
+            .artist_open
+            .and_then(|i| self.lib.artists.get(i))
+            .map(|a| a.name.to_lowercase());
+
+        let Some(fresh) = probe_song(&path) else {
+            self.editor_fail("Tags were saved, but the file could not be re-read".into());
+            return;
+        };
+        if let Some(existing) = self.lib.songs.iter_mut().find(|s| s.path == fresh.path) {
+            *existing = fresh;
+        } else {
+            self.lib.songs.push(fresh);
+        }
+        self.lib.rebuild();
+        if let Some(p) = &cur_path {
+            self.now = self.lib.index_of_path(p);
+        }
+        let mut new_queue: Vec<usize> = Vec::with_capacity(queue_paths.len());
+        for p in &queue_paths {
+            if let Some(i) = self.lib.index_of_path(p) {
+                new_queue.push(i);
+            }
+        }
+        self.qpos = qpos_path
+            .as_deref()
+            .and_then(|p| new_queue.iter().position(|&i| self.lib.songs[i].path == p))
+            .unwrap_or(0);
+        self.queue = new_queue;
+        self.album_open = album_key.and_then(|(ar, ti)| {
+            self.lib
+                .albums
+                .iter()
+                .position(|a| a.artist.to_lowercase() == ar && a.title.to_lowercase() == ti)
+        });
+        self.artist_open = artist_key.and_then(|n| {
+            self.lib
+                .artists
+                .iter()
+                .position(|a| a.name.to_lowercase() == n)
+        });
+        self.need_cache_save = true;
+        self.editor = None;
+        self.update_scheme_for_current();
+        // A tag rewrite can shift the audio data inside the file; restart the decoder for the
+        // edited track if it is the one currently playing, keeping the playback position.
+        let edited_is_current = self
+            .now
+            .and_then(|i| self.lib.songs.get(i))
+            .map(|s| s.path == edited_path)
+            .unwrap_or(false);
+        if edited_is_current && self.playing {
+            let resume_at = self.position;
+            if let Some(idx) = self.now {
+                self.play_index(ctx, idx);
+                if self.playing && resume_at > 0.25 {
+                    self.seek_to(ctx, resume_at);
+                }
+            }
+        }
+        self.toast("Metadata saved");
+    }
+
     // ───────────────────────── frame ─────────────────────────
 
     fn handle_keys(&mut self, ctx: &Context) {
@@ -1008,12 +1268,21 @@ impl PixelPlayer {
                 i.modifiers.command && i.key_pressed(egui::Key::F),
             )
         });
-        if ctrl_f {
+        let modal_open = self.settings_open || self.eq_open || self.editor.is_some();
+        if ctrl_f && !modal_open {
             self.page = Page::Search;
             self.search_focus = true;
             return;
         }
         if esc {
+            if self.editor.is_some() {
+                self.editor = None;
+                return;
+            }
+            if self.eq_open {
+                self.eq_open = false;
+                return;
+            }
             if self.settings_open {
                 self.settings_open = false;
                 return;
@@ -1049,7 +1318,7 @@ impl PixelPlayer {
             }
             return;
         }
-        if typing || self.settings_open {
+        if typing || modal_open {
             return;
         }
         if space {
@@ -1093,5 +1362,79 @@ impl PixelPlayer {
 impl Song {
     fn disc_track(&self) -> u32 {
         self.track.unwrap_or(u32::MAX)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn write_wav(path: &Path) {
+        let sr: u32 = 8000;
+        let data_len: u32 = sr;
+        let mut d = Vec::with_capacity(44 + data_len as usize);
+        d.extend_from_slice(b"RIFF");
+        d.extend_from_slice(&(36 + data_len).to_le_bytes());
+        d.extend_from_slice(b"WAVEfmt ");
+        d.extend_from_slice(&16u32.to_le_bytes());
+        d.extend_from_slice(&1u16.to_le_bytes());
+        d.extend_from_slice(&1u16.to_le_bytes());
+        d.extend_from_slice(&sr.to_le_bytes());
+        d.extend_from_slice(&(sr * 2).to_le_bytes());
+        d.extend_from_slice(&2u16.to_le_bytes());
+        d.extend_from_slice(&16u16.to_le_bytes());
+        d.extend_from_slice(b"data");
+        d.extend_from_slice(&data_len.to_le_bytes());
+        d.resize(44 + data_len as usize, 0);
+        std::fs::write(path, d).unwrap();
+    }
+
+    #[test]
+    fn editor_validates_and_writes_metadata_back() {
+        let dir = std::env::temp_dir().join(format!("ppc_editor_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("plain track.wav");
+        write_wav(&path);
+        let ctx = eframe::egui::Context::default();
+        let mut app = PixelPlayer::headless(&ctx);
+        let song = crate::library::probe_song(&path).expect("temp wav scans");
+        app.lib.songs.push(song);
+        app.lib.rebuild();
+        app.now = Some(0);
+
+        app.open_editor(0);
+        {
+            let ed = app.editor.as_mut().unwrap();
+            ed.title = "Edited Title".into();
+            ed.artist = "pastel_ghost".into();
+            ed.album = "Edited Album".into();
+            ed.album_artist = String::new();
+            ed.track = "abc".into();
+            ed.year = "2023".into();
+        }
+        app.save_editor(&ctx);
+        // Invalid track keeps the editor open with an error and leaves the file untouched.
+        assert!(app.editor.is_some());
+        assert!(app.editor.as_ref().unwrap().error.as_deref().unwrap_or("").contains("Track"));
+        assert_eq!(crate::library::probe_song(&path).unwrap().title, "plain track");
+
+        app.editor.as_mut().unwrap().track = "7".into();
+        app.save_editor(&ctx);
+        assert!(app.editor.is_none(), "save should close the editor");
+        assert_eq!(app.toast.as_ref().map(|t| t.text.as_str()), Some("Metadata saved"));
+        let idx = app.now.unwrap();
+        let s = &app.lib.songs[idx];
+        assert_eq!(s.title, "Edited Title");
+        assert_eq!(s.artist, "Pastel Ghost");
+        assert_eq!(s.album, "Edited Album");
+        assert_eq!(s.album_artist, "Pastel Ghost");
+        assert_eq!(s.track, Some(7));
+        assert_eq!(s.year, Some(2023));
+        // Persisted in the file as well.
+        let reread = crate::library::probe_song(&path).unwrap();
+        assert_eq!(reread.title, "Edited Title");
+        assert_eq!(reread.artist, "Pastel Ghost");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

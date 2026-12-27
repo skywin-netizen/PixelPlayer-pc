@@ -1,0 +1,285 @@
+# PixelPlayer artist alias database — part 1: global pop, hip-hop, R&B, Latin
+# Format: Canonical Name :: alias | alias | ...
+# Matching normalizes case, punctuation, spacing, diacritics, leet digits and Cyrillic lookalikes,
+# so aliases only need real alternatives (short names, real names, translit, misspellings).
+
+The Weeknd :: weeknd | abel tesfaye | abęl | абель тесфайе | вебнд
+Taylor Swift :: taylor | tswift | taylorswift | тейлор свифт | свифт
+Drake :: aubrey graham | drizzy | дрейк
+Billie Eilish :: billie | billieeilish | били айлиш | айлиш
+Ariana Grande :: ariana | arianagrande | ариана гранде
+Justin Bieber :: bieber | justinbieber | джастин бибер | бибер
+Ed Sheeran :: sheeran | edsheeran | эд ширан | ширан
+Post Malone :: postmalone | остин пост | пост малон
+Bad Bunny :: badbunny | бэд бани | бэд бабни
+Rihanna :: rihanna | riri | рианна
+Beyoncé :: beyonce | queen bey | бейонсе
+Bruno Mars :: brunomars | бруно марс
+Lady Gaga :: ladygaga | gaga | stefani germanotta | леди гага
+Dua Lipa :: dualipa | dua | дуа липа
+Olivia Rodrigo :: oliviarodrigo | оливия родриго
+SZA :: solana | сза
+Doja Cat :: dojacat | doja | дожа кэт
+Harry Styles :: harrystyles | harry | гарри стайлз
+Adele :: адель
+Katy Perry :: katyperry | katy | кэти перри
+Justin Timberlake :: justintimberlake | timberlake | джастин тимберлейк
+Shawn Mendes :: shawnmendes | шон мендес
+Selena Gomez :: selenagomez | selena | селена гомес
+Miley Cyrus :: mileycyrus | miley | майли сайрус
+Demi Lovato :: demilovato | деми ловато
+Nicki Minaj :: nickiminaj | nicki | onika | ники минаж
+Cardi B :: cardib | belcalis | карди би
+Megan Thee Stallion :: megan thee stallion | megantheestallion | hot girl meg | меган ти стеллион
+Sam Smith :: samsmith | сэм смит
+Lewis Capaldi :: lewiscapaldi | льюис капальди
+Charlie Puth :: charlieputh | чарли пут
+Camila Cabello :: camilacabello | camila | камила кабельо
+Halsey :: ashley frangipane | холзи
+Lana Del Rey :: lanadelrey | lana | lizzy grant | лана дель рей | лана
+Lorde :: ella yelich oconnor | лорд
+Melanie Martinez :: melaniemartinez | crybaby | мелани мартинез
+Charli XCX :: charlixcx | charli | чарли xcx
+Kim Petras :: kimpetras | ким петрас
+Ava Max :: avamax | эйва макс
+Bebe Rexha :: beberexha | биби рекша
+Anne-Marie :: anne marie | annemarie | энн мари
+Sabrina Carpenter :: sabrinacarpenter | sabrina | сабрина карпентер
+Tate McRae :: tatemcrae | тейт макрей
+Gracie Abrams :: gracieabrams | грэйси абрамс
+Chappell Roan :: chappellroan | chappell | чаппелл роан
+Conan Gray :: conangray | конан грей
+Troye Sivan :: troyesivan | трой сиван
+Sigrid :: сигрид
+Aurora :: aksnes | аврора
+Sia :: сиа
+Shakira :: шакира
+Jennifer Lopez :: jlo | jenniferlopez | дженнифер лопез
+Christina Aguilera :: christinaaguilera | xtina | кристина агилера
+Britney Spears :: britneyspears | britney | бритни спирс
+Mariah Carey :: mariahcarey | mariah | марайя кэри
+Whitney Houston :: whitneyhouston | whitney | уитни хьюстон
+Celine Dion :: celinedion | celine | селин дион
+Madonna :: мадонна
+Kylie Minogue :: kylie | kylie minogue | кайли миноуг
+Cher :: шер
+Tina Turner :: tinaturner | тина тернер
+Stevie Wonder :: steviewonder | стиви уандер
+Aretha Franklin :: arethafranklin | aretha | арета франклин
+Michael Jackson :: michaeljackson | king of pop | майкл джексон
+Prince :: принс
+David Bowie :: davidbowie | bowie | ziggy stardust | дэвид боуи
+Elton John :: eltonjohn | elton | элтон джон
+Freddie Mercury :: freddiemercury | фредди меркьюри
+Elvis Presley :: elvispresley | elvis | элвис пресли
+Frank Sinatra :: franksinatra | sinatra | фрэнк синатра
+Bob Marley :: bobmarley | боб марли
+Bob Dylan :: bobdylan | боб дилан
+Johnny Cash :: johnnycash | джонни кэш
+Leonard Cohen :: leonardcohen | леонард коэн
+Sting :: стинг
+Phil Collins :: philcollins | фил коллинз
+George Michael :: georgemichael | джордж майкл
+Backstreet Boys :: backstreetboys | бэкстрит бойз
+NSYNC :: nsync | *nsync | нсинк
+Spice Girls :: spicegirls | спайс герлз
+ABBA :: абба
+Bee Gees :: beegees | би джиз
+One Direction :: onedirection | 1d | уан дирекшн
+Fifth Harmony :: fifthharmony | файфс хармони
+Little Mix :: littlemix | литл микс
+Destiny's Child :: destinys child | дестинис чайлд
+Zara Larsson :: zaralarsson | zara | зара ларссон
+Zayn :: zayn malik | зейн
+Niall Horan :: niallhoran | найл хоран
+Louis Tomlinson :: louistomlinson | луи томлинсон
+Liam Payne :: liampayne | лиам пейн
+Normani :: нормани
+Tinashe :: тинаше
+Kehlani :: келани
+H.E.R. :: her | хер
+Jhené Aiko :: jheneaiko | jhene aiko | jhene | жене айко
+Summer Walker :: summerwalker | саммер уокер
+Ari Lennox :: arilennox | ари леннокс
+Chloe x Halle :: chloexhalle | chloe halle | хлоя и холли
+Victoria Monét :: victoriamonet | виктория монет
+Coco Jones :: cocojones | коко джонс
+Muni Long :: munilong | муни лонг
+Kali Uchis :: kaliuchis | kali | кали учис
+Rosalía :: rosalia | росалия
+Karol G :: karolg | кароль джи
+Becky G :: beckyg | бекки джи
+Natti Natasha :: nattinatasha | natti | натти наташа
+Anitta :: анитта
+Luísa Sonza :: luisasonza | луиза сонза
+Pabllo Vittar :: pabllovittar | pabllo | пабло виттар
+Rauw Alejandro :: rauwalejandro | rauw | рау альхандро
+Feid :: фейд
+Peso Pluma :: pesopluma | песо плума
+J Balvin :: jbalvin | balvin | хей балвин
+Maluma :: малума
+Anuel AA :: anuelaa | anuel | ануэль
+Ozuna :: озуна
+Daddy Yankee :: daddyyankee | дэдди янки
+Don Omar :: donomar | дон омар
+Farruko :: фарукко
+Nicky Jam :: nickyjam | ники джем
+Wisin & Yandel :: wisinyandel | wisin yandel | висин и яндель
+Prince Royce :: princeroyce | принс ройс
+Romeo Santos :: romeosantos | romeo santos | ромео сантос
+Aventura :: авентура
+Marc Anthony :: marcanthony | марк энтони
+Enrique Iglesias :: enriqueiglesias | enrique | энрике иглесиас
+Ricky Martin :: rickymartin | рики мартин
+Luis Fonsi :: luisfonsi | луис фонси
+Sebastián Yatra :: sebastianyatra | yatra | себастьян ятра
+Manuel Turizo :: manuelturizo | turizo | мануэль туризо
+Camilo :: камило
+Ricardo Arjona :: ricardoarjona | рикардо архона
+Alejandro Sanz :: alejandrosanz | алехандро санс
+Pablo Alborán :: pabloalboran | пабло альборан
+Aitana :: айтана
+Lali :: lali espositо | лали
+Tini :: tini stoessel | тини
+Duki :: дуки
+Bizarrap :: bzrp | бизаррап
+Tiago PZK :: tiagopzk | тьяго pzk
+Lit Killah :: litkillah | лит килла
+Trueno :: труэно
+Wos :: вос
+Paulo Londra :: paulolondra | пауло лондра
+Khea :: кеа
+María Becerra :: mariabecerra | мария бесерра
+Nicki Nicole :: nickinicole | ники николь
+Emilia :: emilia mernes | эмилия мернес
+Natalia Lafourcade :: natalialafourcade | наталья лафуркад
+Julieta Venegas :: julietavenegas | хулиета венегас
+Café Tacvba :: cafetacvba | кафе таква
+Maná :: мана
+Juanes :: хуанес
+Carlos Vives :: carlosvives | карлос вивес
+Grupo Firme :: grupofirme | группо фирме
+Banda MS :: bandams | банда мс
+Los Tigres del Norte :: lostigresdelnorte | тигрес дель норте
+Luis Miguel :: luismiguel | луис мигель
+Kanye West :: kanyewest | kanye | ye | канйе уэст
+Kendrick Lamar :: kendricklamar | kendrick | kdot | кендрик ламар
+Travis Scott :: travisscott | travis | la flame | cactus jack | трэвис скотт
+Eminem :: marshall mathers | slim shady | эминем
+J. Cole :: jcole | jermaine cole | джей коул
+Lil Wayne :: lilwayne | weezy | лил уэйн
+Future :: фьючер
+Young Thug :: youngthug | thugger | янг таг
+Gunna :: ганна
+21 Savage :: 21savage | 21 savage | 21 сэвидж
+Metro Boomin :: metroboomin | metro | метро бумин
+Playboi Carti :: playboicarti | carti | плейбой картер
+Lil Baby :: lilbaby | лил бейби
+Juice WRLD :: juicewrld | juice world | jarad higgins | джус ворлд
+XXXTentacion :: xxxtentacion | triple x | jahseh onfroy | хххтентасьон
+Lil Uzi Vert :: liluzivert | uzi | лил узи верт
+Lil Peep :: lilpeep | peep | gus | лил пип
+Lil Durk :: lildurk | durk | лил дёрк
+King Von :: kingvon | кинг фон
+Polo G :: polog | поло джи
+NLE Choppa :: nlechoppa | нле чоппа
+Lil Tjay :: liltjay | tjay | лил тиджей
+Fivio Foreign :: fivioforeign | fivio | фейвио форен
+Pop Smoke :: popsmoke | bashar | поп смоук
+Sheff G :: sheffg | шефф джи
+Sleepy Hallow :: sleepyhallow | слипи холлоу
+Central Cee :: centralcee | cench | сентрал си
+Dave :: santan dave | dave santan | дейв
+Stormzy :: стормзи
+Skepta :: скэпта
+J Hus :: jhus | джей хас
+Headie One :: headieone | хеди уан
+Aitch :: эйтч
+Little Simz :: littlesimz | литл симз
+Slowthai :: слоутай
+Yung Lean :: yunglean | jonatan leandroe | юнг лин
+Bladee :: блэйди
+Ecco2k :: ecco2k | ecco | экко
+Thaiboy Digital :: thaiboydigital | thaiboy | тайбой
+Ghostemane :: ghostemane | eric ghoste | гостемейн
+$uicideboy$ :: suicideboys | suicide boys | g59 | суисайдбойз
+Pouya :: поуя
+Night Lovell :: nightlovell | найт ловелл
+Bones :: бонс
+Ski Mask the Slump God :: skimasktheslumpgod | ski mask | skimask | ски маск
+Denzel Curry :: denzelcurry | denzel | дензел карри
+JID :: джид
+Baby Keem :: babykeem | бейби ким
+ScHoolboy Q :: schoolboyq | schoolboy q | скулбой кью
+A$AP Rocky :: asaprocky | asap rocky | rocky | эйсап рокки
+Tyler, The Creator :: tylerthecreator | tyler the creator | tyler creator | tyler | тайлер создатель
+Frank Ocean :: frankocean | frank | фрэнк оушен
+Childish Gambino :: childishgambino | gambino | donald glover | чайлдиш гамбино
+Logic :: лоджик
+NF :: эн эф
+Machine Gun Kelly :: machinegunkelly | mgk | пулемет келли
+Yungblud :: янгблад
+Quavo :: кваво
+Offset :: оффсет
+Takeoff :: тейкофф
+Migos :: мигос
+Gucci Mane :: guccimane | гуччи мейн
+Chief Keef :: chiefkeef | sosa | чиф киф
+A Boogie wit da Hoodie :: aboogie | a boogie wit da hoodie | a boogie | эй буги
+Lil Yachty :: lilyachty | yachty | лил яхти
+Trippie Redd :: trippieredd | trippie | триппи редд
+Don Toliver :: dontoliver | дон толивер
+Jack Harlow :: jackharlow | harlow | джек харлоу
+Saweetie :: суити
+Ice Spice :: icespice | айс спайс
+Latto :: латто
+GloRilla :: glorilla | глорилла
+Doechii :: дочи
+Sexyy Red :: sexyyred | секси ред
+City Girls :: citygirls | сити герлз
+Coi Leray :: coileray | кой лерей
+Missy Elliott :: missyelliott | missy | мисси эллиотт
+Lauryn Hill :: laurynhill | ms lauryn hill | лорин хилл
+Erykah Badu :: erykahbadu | эрика баду
+Alicia Keys :: aliciakeys | alicia | алиша киз
+John Legend :: johnlegend | джон ледженд
+Usher :: ашер
+Chris Brown :: chrisbrown | крис браун
+Ne-Yo :: neyo | не йо
+Jason Derulo :: jasonderulo | derulo | джейсон деруло
+Miguel :: мигель
+Daniel Caesar :: danielcaesar | дэниел сизар
+Giveon :: гивон
+Brent Faiyaz :: brentfaiyaz | брейн фейез
+Steve Lacy :: stevelacy | стив лейси
+Omar Apollo :: omarapollo | омар аполло
+Cuco :: куко
+Snoh Aalegra :: snohaalegra | snoh | сноу алегра
+The Internet :: theinternet | зе интернет
+Jay-Z :: jayz | jay z | hov | джей зи
+Nas :: нас
+The Notorious B.I.G. :: notorious big | biggie | biggie smalls | notoriousbig | ноториус биг
+2Pac :: 2pac | tupac | makaveli | тупак
+Snoop Dogg :: snoopdogg | snoop | snoop lion | снуп догг
+Dr. Dre :: drdre | dr. dre | dre | доктор дре
+Ice Cube :: icecube | айс куб
+50 Cent :: 50cent | fitty | 50 сент
+Eazy-E :: eazye | изи и
+N.W.A :: nwa | n w a
+Cypress Hill :: cypresshill | сайпресс хилл
+Wu-Tang Clan :: wutangclan | wu tang | wu-tang | ву танг
+A Tribe Called Quest :: atribecalledquest | tribe called quest | э триб колд квест
+Beastie Boys :: beastieboys | бисти бойз
+DMX :: дмх
+Ludacris :: лудакрис
+T.I. :: ti | t.i.
+Rick Ross :: rickross | рик росс
+Waka Flocka Flame :: wakaflocka | waka flocka | вака флока
+Rae Sremmurd :: raesremmurd | рэй среммурд
+Swae Lee :: swaelee | свэй ли
+Mac Miller :: macmiller | mac | мак миллер
+Kid Cudi :: kidcudi | cudi | кид кади
+The Kid Laroi :: thekidlaroi | kid laroi | laroi | кид ларои
+Lil Nas X :: lilnasx | лил нас икс
+Ty Dolla $ign :: tydollasign | ty dolla sign | тай долла сай
+Anderson .Paak :: andersonpaak | anderson .paak | paak | андерсон пак

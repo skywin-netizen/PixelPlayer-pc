@@ -1,11 +1,13 @@
 // Playback engine: one rodio sink, one track at a time.
 // Decoding is pure Rust (Symphonia: FLAC, MP3, AAC/M4A, Ogg Vorbis, WAV).
 
+use crate::eq::{EqParams, EqShared, EqSource};
 use rodio::source::SeekError as RodioSeekError;
 use rodio::{OutputStream, OutputStreamHandle, Sink, Source};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 use symphonia::core::audio::{AudioBufferRef, SampleBuffer, SignalSpec};
 use symphonia::core::codecs::{Decoder, DecoderOptions, CODEC_TYPE_NULL};
@@ -304,6 +306,7 @@ pub struct AudioEngine {
     handle: OutputStreamHandle,
     sink: Sink,
     volume: f32,
+    eq: Arc<EqShared>,
 }
 
 impl AudioEngine {
@@ -318,7 +321,13 @@ impl AudioEngine {
             handle,
             sink,
             volume,
+            eq: Arc::new(EqShared::new(EqParams::default())),
         })
+    }
+
+    /// Push new equalizer parameters; a track that is already playing picks them up live.
+    pub fn set_eq(&self, params: EqParams) {
+        self.eq.set(params);
     }
 
     /// Load a file and start playing. Returns decoded duration if the header provides one.
@@ -329,7 +338,7 @@ impl AudioEngine {
         // A fresh sink after stop() guarantees clean seek state.
         self.sink = Sink::try_new(&self.handle).map_err(|e| format!("Audio sink failed: {e}"))?;
         self.sink.set_volume(self.volume);
-        self.sink.append(source);
+        self.sink.append(EqSource::new(source, self.eq.clone()));
         self.sink.play();
         Ok(dur)
     }

@@ -270,6 +270,46 @@ pub fn slider(ui: &mut Ui, rect: Rect, frac: f32, active: Color32, track: Color3
     drag
 }
 
+/// Vertical fader for the equalizer bands. `value` is -1.0..=1.0 (bottom to top), zero at centre.
+/// Returns the response (for double-click reset) and the dragged value, if any.
+pub fn vslider(
+    ui: &mut Ui,
+    rect: Rect,
+    value: f32,
+    active: Color32,
+    track: Color32,
+    salt: impl Hash,
+) -> (Response, Option<f32>) {
+    let resp = ui.interact(rect, ui.id().with(salt), Sense::click_and_drag());
+    let drag = if resp.is_pointer_button_down_on() || resp.dragged() {
+        resp.interact_pointer_pos()
+            .map(|p| 1.0 - 2.0 * ((p.y - rect.top()) / rect.height()).clamp(0.0, 1.0))
+    } else {
+        None
+    };
+    let v = drag.unwrap_or(value).clamp(-1.0, 1.0);
+    let p = ui.painter();
+    let cx = rect.center().x;
+    let cy = rect.center().y;
+    let track_rect = Rect::from_center_size(rect.center(), vec2(8.0, rect.height()));
+    p.rect_filled(track_rect, 4.0, track);
+    // zero tick
+    p.line_segment([pos2(cx - 9.0, cy), pos2(cx + 9.0, cy)], Stroke::new(1.0, track));
+    let y = cy - v * rect.height() / 2.0;
+    let top = y.min(cy);
+    let bot = y.max(cy);
+    if bot - top > 0.5 {
+        p.rect_filled(Rect::from_min_max(pos2(cx - 4.0, top), pos2(cx + 4.0, bot)), 4.0, active);
+    }
+    let hover = hover_t(ui, &resp);
+    let knob = Rect::from_center_size(pos2(cx, y), vec2(24.0 + hover * 2.0, 12.0 + hover));
+    p.rect_filled(knob, 7.0, active);
+    if resp.hovered() || drag.is_some() {
+        ui.ctx().set_cursor_icon(eframe::egui::CursorIcon::ResizeVertical);
+    }
+    (resp, drag)
+}
+
 /// Tiny animated equalizer shown next to the currently playing track.
 pub fn eq_bars(painter: &Painter, rect: Rect, color: Color32, time: f64) {
     let n = 4;

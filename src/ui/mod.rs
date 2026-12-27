@@ -96,3 +96,65 @@ fn alpha_of(c: Color32, a: f32) -> Color32 {
 }
 
 pub fn _use(_: Align2) {}
+
+#[cfg(test)]
+mod headless_tests {
+    use super::*;
+    use crate::app::{EditorState, MenuState};
+
+    fn run_frame(ctx: &Context, app: &mut PixelPlayer, w: f32, h: f32, time: f64) {
+        let mut raw = egui::RawInput::default();
+        raw.screen_rect = Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(w, h)));
+        raw.time = Some(time);
+        let _ = ctx.run(raw, |ctx| draw(app, ctx));
+    }
+
+    #[test]
+    fn every_overlay_draws_without_panicking() {
+        let ctx = Context::default();
+        let mut app = PixelPlayer::headless(&ctx);
+        app.lib.songs.push(crate::model::Song {
+            path: "C:/music/nowhere/test - track.mp3".into(),
+            title: "Test Track".into(),
+            artist: "Unknown Artist".into(),
+            album: "Unknown Album".into(),
+            ..Default::default()
+        });
+        app.lib.rebuild();
+        app.now = Some(0);
+        for (w, h) in [(1140.0, 620.0), (900.0, 560.0)] {
+            let mut t = 0.0;
+            for page in [Page::Home, Page::Search, Page::Library, Page::NowPlaying, Page::Lyrics] {
+                app.page = page;
+                t += 0.05;
+                run_frame(&ctx, &mut app, w, h, t);
+            }
+            app.page = Page::Library;
+            app.menu = Some(MenuState { song: 0, x: 300.0, y: 200.0 });
+            run_frame(&ctx, &mut app, w, h, t + 1.0);
+            app.menu = None;
+            app.settings_open = true;
+            run_frame(&ctx, &mut app, w, h, t + 1.1);
+            app.settings_open = false;
+            app.eq_open = true;
+            run_frame(&ctx, &mut app, w, h, t + 1.2);
+            app.eq_open = false;
+            app.page = Page::NowPlaying;
+            app.eq_open = true;
+            run_frame(&ctx, &mut app, w, h, t + 1.3);
+            app.eq_open = false;
+            app.editor = Some(EditorState {
+                path: "C:/music/nowhere/test - track.mp3".into(),
+                title: "Test Track".into(),
+                artist: String::new(),
+                album: String::new(),
+                album_artist: String::new(),
+                track: "1".into(),
+                year: "2024".into(),
+                error: Some("Example error text".into()),
+            });
+            run_frame(&ctx, &mut app, w, h, t + 1.4);
+            app.editor = None;
+        }
+    }
+}

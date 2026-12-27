@@ -1,0 +1,292 @@
+# PixelPlayer artist alias database — part 2: rock, metal, alternative, electronic, synthwave, vaporwave
+
+Linkin Park :: linkinpark | lp | линкин парк
+Nirvana :: kurt cobain | нирвана | кобейн
+Queen :: квин
+The Beatles :: thebeatles | beatles | битлз
+The Rolling Stones :: therollingstones | rolling stones | stones | роллинг стоунз
+Pink Floyd :: pinkfloyd | пинк флойд
+Led Zeppelin :: ledzeppelin | led zep | лед зеппелин
+AC/DC :: acdc | ac dc | ac/dc | эй си ди си
+Metallica :: металлика
+Megadeth :: мегадет
+Slayer :: слейер
+Iron Maiden :: ironmaiden | айрон мейден
+Black Sabbath :: blacksabbath | sabbath | блэк саббат
+Ozzy Osbourne :: ozzyosbourne | ozzy | оззи осборн
+Guns N' Roses :: gunsnroses | guns n roses | gnr | ганз энд роузиз
+Bon Jovi :: bonjovi | бон джови
+Aerosmith :: аэросмит
+Red Hot Chili Peppers :: redhotchilipeppers | rhcp | chili peppers | ред хот чили пепперс
+Radiohead :: радиоход
+Muse :: мьюз
+Arctic Monkeys :: arcticmonkeys | арктик монкиз
+The Neighbourhood :: theneighbourhood | the neighborhood | neighbourhood | зе неиберхуд
+Deftones :: дефтоунс
+System of a Down :: systemofadown | soad | систем оф э даун
+Korn :: корн
+Slipknot :: слипкнот
+Limp Bizkit :: limpbizkit | лимп бизкит
+Rammstein :: раммштайн
+Evanescence :: эванесенс
+The Cranberries :: thecranberries | cranberries | кренберриз
+Twenty One Pilots :: twentyonepilots | tøp | twenty one pilots | твенти уан пайлотс
+Panic! at the Disco :: panicatthedisco | panic at the disco | panic | паник эт зе диско
+Fall Out Boy :: falloutboy | fob | фол аут бой
+My Chemical Romance :: mychemicalromance | mcr | май кемикал романс
+Paramore :: парамор
+Green Day :: greenday | грин дей
+Blink-182 :: blink182 | blink | блинк 182
+Avril Lavigne :: avrillavigne | avril | аврил лавин
+The Killers :: thekillers | killers | зе киллерс
+The Strokes :: thestrokes | зе строукс
+The White Stripes :: thewhitestripes | уайт стрипс
+The Black Keys :: theblackkeys | блэк киз
+Kings of Leon :: kingsofleon | кингс оф леон
+Cage the Elephant :: cagetheelephant | кейдж зе элефант
+The 1975 :: the1975 | 1975
+Tame Impala :: tameimpala | kevin parker | тейм импала
+Glass Animals :: glassanimals | гласс энималс
+alt-J :: altj | альт джей
+The xx :: thexx | икс икс
+Oasis :: оазис
+Blur :: блёр
+The Smiths :: thesmiths | morrissey | зе смитс
+The Cure :: thecure | зе кьюр
+Joy Division :: joydivision | джой дивижн
+New Order :: neworder | нью ордер
+Depeche Mode :: depechemode | депеш мод
+The Police :: thepolice | зе полис
+The Who :: thewho | зе ху
+The Doors :: thedoors | зе дорс
+Jimi Hendrix :: jimihendrix | hendrix | джими хендрикс
+Eagles :: иглз
+Fleetwood Mac :: fleetwoodmac | флитвуд мэк
+Santana :: сантана
+Eric Clapton :: ericclapton | clapton | эрик клэптон
+Dire Straits :: direstraits | дайр стрейтс
+U2 :: ю ту
+a-ha :: aha | ага
+Duran Duran :: duranduran | дюран дюран
+Tears for Fears :: tearsforfears | тирс фор феарс
+Eurythmics :: юритмикс
+Roxette :: роксет
+Ace of Base :: aceofbase | эйс оф бейс
+Aqua :: аква
+Vengaboys :: венгабойз
+Haddaway :: хаддауэй
+Massive Attack :: massiveattack | массив аттак
+Portishead :: портисхед
+The Prodigy :: theprodigy | prodigy | зе продиджи
+The Chemical Brothers :: chemicalbrothers | the chemical brothers | кемикал бразерс
+Foo Fighters :: foofighters | фу файтерс
+Weezer :: уизер
+The Offspring :: offspring | the offspring | офспринг
+Sum 41 :: sum41 | сам 41
+Audioslave :: аудиослейв
+Soundgarden :: саундгарден
+Pearl Jam :: pearljam | перл джем
+Alice in Chains :: aliceinchains | элис ин чейнс
+Rage Against the Machine :: rageagainstthemachine | ratm | рейдж против машины
+Stone Temple Pilots :: stonetemplepilots | stp
+Tool :: тул
+A Perfect Circle :: aperfectcircle | apc | э перфект серкл
+Opeth :: опет
+Gojira :: годжира
+Bring Me the Horizon :: bringmethehorizon | bmth | бинг ми зе хорайзон
+Sleep Token :: sleeptoken | слип токен
+Bad Omens :: badomens | бэд оменс
+Falling in Reverse :: fallinginreverse | fir | фоллинг ин реверс
+Pierce the Veil :: piercetheveil | ptv | пирс зе вейл
+Sleeping with Sirens :: sleepingwithsirens | sws | слипинг виз сайренс
+Hollywood Undead :: hollywoodundead | голливуд андед
+Three Days Grace :: threedaysgrace | tdg | фри дейс грейс
+Breaking Benjamin :: breakingbenjamin | брейкинг бенджамин
+Skillet :: скиллет
+Shinedown :: шайндаун
+Starset :: старсет
+Avenged Sevenfold :: avengedsevenfold | a7x | авенджед севенфолд
+Disturbed :: дистёрбед
+Papa Roach :: paparoach | папа роуч
+Seether :: ситер
+Bullet for My Valentine :: bulletformyvalentine | bfmv | буллет фор май валентайн
+Killswitch Engage :: killswitchengage | киллсвитч энгейдж
+Trivium :: тривиум
+Lamb of God :: lambofgod | лэмб оф год
+Mastodon :: мастодон
+Måneskin :: maneskin | монескин
+Royal Blood :: royalblood | роял блад
+Nothing But Thieves :: nothingbutthieves | насинг бат сивз
+Grandson :: грандсон
+Polyphia :: полифия
+The Score :: thescore | зе скор
+NEFFEX :: неффекс
+Poor Mans Poison :: poormanspoison | пур менс пойзон
+IDLES :: айдлс
+Fontaines D.C. :: fontainesdc | fontaines | фонтейнс
+The Front Bottoms :: thefrontbottoms | фронт боттомс
+Ricky Montgomery :: rickymontgomery | рики монтгомери
+Cavetown :: кейвтаун
+girl in red :: girlinred | герл ин ред
+Clairo :: клэйро
+Mitski :: мицки
+Phoebe Bridgers :: phoebebridgers | фиби бриджерс
+boygenius :: бойджениус
+Beach Bunny :: beachbunny | бич бани
+Wallows :: воллоуз
+Hozier :: хоузиер
+Mumford & Sons :: mumfordandsons | mumford sons | мамфорд энд санс
+Florence + the Machine :: florenceandthemachine | florence the machine | florence | флоренс энд зе машин
+Of Monsters and Men :: ofmonstersandmen | оф монстерс энд мен
+Bastille :: бастиль
+Snow Patrol :: snowpatrol | сноу патрол
+Keane :: кин
+The Script :: thescript | зе скрипт
+OneRepublic :: onerepublic | уан репаблик
+The Fray :: thefray | фрей
+Imagine Dragons :: imaginedragons | имэджин дрейгонс
+X Ambassadors :: xambassadors | икс эмбассадорс
+Coldplay :: колдплей
+Maroon 5 :: maroon5 | maroon five | марун файв
+The Chainsmokers :: chainsmokers | the chainsmokers | чейнсмоукерс
+Gryffin :: гриффин
+Illenium :: иллениум
+Said the Sky :: saidthesky | сэд зе скай
+Dabin :: дабин
+Slander :: слэндер
+Whethan :: ветан
+Daft Punk :: daftpunk | дафт панк
+Avicii :: авичи
+Alan Walker :: alanwalker | алан уокер
+Marshmello :: marshmallow | маршмелло
+Zedd :: зедд
+Kygo :: кайго
+Calvin Harris :: calvinharris | калвин харрис
+David Guetta :: davidguetta | гетта | давид гетта
+Martin Garrix :: martingarrix | мартин гаррикс
+Tiësto :: tiesto | тиесто
+Armin van Buuren :: arminvanbuuren | armin | армин ван буурен
+Skrillex :: sonny moore | скриллекс
+Diplo :: дипло
+Major Lazer :: majorlazer | мейджор лазер
+DJ Snake :: djsnake | диджей снейк
+Steve Aoki :: steveaoki | стив аоки
+Deadmau5 :: deadmaus | joel zimmerman | дедмаус
+Afrojack :: афроджек
+Hardwell :: хардвелл
+Swedish House Mafia :: swedishhousemafia | shm | шведский дом мафия
+Flume :: флум
+Odesza :: одесза
+Fred again.. :: fredagain | fred again | фред эгейн
+Four Tet :: fourtet | фор тет
+Bonobo :: бонобо
+Disclosure :: дискложер
+Jamie xx :: jamiexx | джейми икс икс
+Peggy Gou :: peggygou | пегги гоу
+Rufus Du Sol :: rufusdusol | rüfüs du sol | rufus du sol | руфус дю соль
+Fisher :: фишер
+Chris Lake :: chrislake | крис лейк
+John Summit :: johnsummit | джон саммит
+Dom Dolla :: domdolla | дом долла
+MEDUZA :: медуза
+R3HAB :: rihab | рихаб
+W&W :: дабл ю энд дабл ю
+Timmy Trumpet :: timmytrumpet | тимми трампет
+Vini Vici :: vinivici | вини вичи
+Above & Beyond :: aboveandbeyond | above beyond | эбав энд бийонд
+Seven Lions :: sevenlions | сэвен лайонс
+Aphex Twin :: aphextwin | richard d james | апхекс твин
+Boards of Canada :: boardsofcanada | бордс оф канада
+Justice :: жюстис
+Gesaffelstein :: гезаффельштейн
+Kavinsky :: кавински
+Perturbator :: пертурбатор
+Carpenter Brut :: carpenterbrut | карпентер брут
+Dance with the Dead :: dancewiththedead | дэнс виз зе дед
+The Midnight :: themidnight | зе миднайт
+FM-84 :: fm84 | эф эм 84
+Gunship :: ганшип
+HOME :: randy goffe | хоум
+Com Truise :: comtruise | ком труиз
+Trevor Something :: trevorsomething | тревор самсинг
+Timecop1983 :: timecop | таймкоп 1983
+Lazerhawk :: лазерхок
+VHS Dreams :: vhsdreams | вхс дримс
+Windows96 :: виндоус 96
+Macroblank :: макробланк
+Saint Pepsi :: saintpepsi | сэйнт пепси
+Skylar Spence :: skylarspence | скайлар спенс
+Luxury Elite :: luxuryelite | лакшери элит
+George Clanton :: georgeclanton | джордж клэнтон
+Neon Indian :: neonindian | неон индиан
+Washed Out :: washedout | вошт аут
+Toro y Moi :: toroymoi | торо и мои
+Tycho :: тайко
+Emancipator :: эмансипатор
+Nujabes :: нужабес
+J Dilla :: jdilla | джей дилла
+MF DOOM :: mfdoom | doom | мф дум
+Madvillain :: мадвиллейн
+Mareux :: маре
+Crystal Castles :: crystalcastles | кристал каслс
+Sidewalks and Skeletons :: sidewalksandskeletons | сайдвокс энд скелетонс
+White Ring :: whitering | вайт ринг
+Salem :: сейлем
+Crim3s :: crims | кримс
+Molchat Doma :: molchatdoma | молчат дома | молчат дома
+IC3PEAK :: айспик
+SadSvit :: sad svit | садсвит
+Eternxlkz :: eternx | этерналкс
+Lumi Athena :: lumiathena | lumi | луми атена | луми афина
+Pastel Ghost :: pastelghost | пастель гост | пастел гост
+6arelyhuman :: barelyhuman | 6arely | бэрэли хьюман
+Odetari :: одетари
+Kets4eki :: ketsueki | кетсуэки
+Rebzyyx :: ребзикс
+hoshie star :: hoshiestar | хоши стар
+Syris :: сирис
+Pröz :: проуз
+d3r :: дер
+KSLV Noh :: kslvnoh | kslv | кслв но
+DVRST :: дврст
+INTERWORLD :: интерворлд
+femtanyl :: фемтанил
+Jane Remover :: janeremover | джейн римувер
+Kurtains :: куртейнс
+Midwxst :: мидвест
+glaive :: глейв
+Ericdoa :: ericdoa | эрик доа
+Alice Gas :: alicegas | элис гас
+100 gecs :: 100gecs | сто гекс
+Brakence :: брейкенс
+Sewerslvt :: сеуэрслвт
+Kikuo :: кикуо
+Kairiki Bear :: kairikibear | кайрики беар
+PinocchioP :: pinocchiop | пиноччиоп
+DECO*27 :: deco27 | деко 27
+Kanaria :: канария
+Hatsune Miku :: hatsunemiku | miku | хацунэ мику | мику
+Mafumafu :: мафумафу
+Ado :: адо
+Yoasobi :: yoa sobi | ёасоби
+Kenshi Yonezu :: kenshiyonezu | yonezu | кенши йонезу
+LiSA :: lisa | лиза
+Aimer :: аймер
+Eve :: ив
+Vaundy :: ваунди
+Fujii Kaze :: fujiikaze | фуджи казе
+King Gnu :: kinggnu | кинг ну
+Official Hige Dandism :: officialhigedandism | higedan | hige dandism | офишиал хиге дандизм
+RADWIMPS :: радвимпс
+ONE OK ROCK :: oneokrock | уан оук рок
+BABYMETAL :: бейбиметал
+Band-Maid :: bandmaid | бэнд мейд
+Yorushika :: ёрушика
+ZUTOMAYO :: zutomayo | зутомайо
+Minami :: минами
+ReoNa :: реона
+Sayuri :: саюри
+Milet :: милет
+Creepy Nuts :: creepynuts | крипи натс
+CreepHyp :: creep hyp | крипхип
+Hey-Smith :: heysmith | хей смит

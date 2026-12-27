@@ -13,9 +13,12 @@ Grab `pixelplayer-pc.exe` (~7.8 MB, single file, no installer) from [Releases](h
 - **Chosen folder only:** scans subfolders of the selected folder (up to 16 levels), skipping system and dot-folders.
 - **Live folder watch:** files added, changed or removed in the music folder show up in the library within a second — no restart or rescan, and playback keeps going.
 - **Tags and covers:** title, artist, album, track, year and duration from tags; covers from tags or `cover.jpg` / `folder.jpg` / `front.*`, cached in `%APPDATA%\PixelPlayerPC\covers`.
-- **Artist from filename:** when the artist tag is missing, five filename patterns are recognised: `Artist - Title`, `Artist – Title` / `Artist — Title`, `Artist | Title`, `[Artist] Title` / `(Artist) Title`, and numbered `01. Artist - Title` / `01 - Artist - Title`.
+- **Artist nickname database:** 740+ artists and 2,300+ spelling variants — global charts first, then niche/indie/electronic scenes (Lumi Athena, Pastel Ghost, Mareux…), Russian, K-pop, J-pop, Latin, Afrobeats and Indian artists. Matching folds case, punctuation, spacing, diacritics, leet digits and Cyrillic lookalikes, so `p4stel gh0st`, `PastelGhost - Topic` and `Pastel Ghost` all normalize to `Pastel Ghost` in tags and filenames.
+- **Artist from filename:** when the artist tag is missing, five filename patterns are recognised: `Artist - Title`, `Artist – Title` / `Artist — Title`, `Artist | Title`, `[Artist] Title` / `(Artist) Title`, and numbered `01. Artist - Title` / `01 - Artist - Title`; otherwise a known artist prefix glued to the title (`T-Pain Buy U a Drank`, `pastel ghost iris`) is split off using the nickname database.
+- **Metadata editor:** song menu → **Edit metadata** changes title, artist, album, album artist, track and year and writes them straight into the file tag (ID3v2, Vorbis comments, MP4 ilst, RIFF INFO); library, albums, artists, palette and the playing track refresh immediately.
+- **Equalizer:** 10-band graphic EQ (31 Hz – 16 kHz) with 13 presets, ±12 dB bands and preamp, applied live to the playing track; open it from the EQ button next to the volume slider in Now Playing or from Settings.
 - **Dynamic palette:** the whole UI adapts to the current cover's dominant hue (brand violet when idle).
-- **Screens:** Home (Your Mix, stats, Play/Shuffle, animated cover collage), Library (Songs / Albums / Artists, sorting, favorites), Search, Now Playing (wavy seek bar, shuffle, repeat, volume), Lyrics (tags or `.lrc`, synced/static), mini-player, settings.
+- **Screens:** Home (Your Mix, stats, Play/Shuffle, animated cover collage), Library (Songs / Albums / Artists, sorting, favorites), Search, Now Playing (wavy seek bar, shuffle, repeat, volume + EQ), Lyrics (tags or `.lrc`, synced/static), mini-player, settings.
 - **Formats:** MP3, FLAC, WAV, OGG/OGA (Vorbis), M4A/AAC, decoded without re-encoding. The container is detected from content, so an M4A/AAC file renamed to `.mp3` still scans and plays.
 
 ## Hotkeys
@@ -26,7 +29,7 @@ Grab `pixelplayer-pc.exe` (~7.8 MB, single file, no installer) from [Releases](h
 | `←` / `→` | Seek 5 seconds |
 | `↑` / `↓` | Volume ±5% |
 | `Ctrl + F` | Search |
-| `Esc` | Back / close menu or settings |
+| `Esc` | Back / close menu, editor, equalizer or settings |
 
 ## Build
 
@@ -44,15 +47,16 @@ Output: `target\release\pixelplayer-pc.exe` (~7.8 MB). `build.rs` embeds the Mat
 |---|---|
 | `src/main.rs`, `src/app.rs` | Entry point, window/icon, app state, queue, scanning, hotkeys |
 | `src/theme.rs`, `src/palette.rs`, `src/widgets.rs`, `src/icons.rs` | Material color roles and fonts, cover palette, widgets, vector icons |
-| `src/audio.rs`, `src/library.rs`, `src/covers.rs`, `src/lyrics.rs`, `src/model.rs` | Audio engine, folder scanner/tags, cover loader, LRC parser, data models |
-| `src/ui/*` | Top bar, Home, Search, Library, Now Playing, Lyrics, mini-player, overlays |
-| `build.rs`, `assets/` | Windows icon/VERSIONINFO resource; `pixelplayer.png`, `pixelplayer.ico` |
+| `src/audio.rs`, `src/eq.rs`, `src/library.rs`, `src/covers.rs`, `src/lyrics.rs`, `src/model.rs` | Audio engine, 10-band biquad EQ, folder scanner/tags and tag writing, cover loader, LRC parser, data models |
+| `src/artists_db.rs`, `assets/artists_1..3.txt` | Artist alias database (748 artists, 2,331 names) and matcher; plain-text data |
+| `src/ui/*` | Top bar, Home, Search, Library, Now Playing, Lyrics, mini-player, overlays (settings, equalizer, metadata editor) |
+| `build.rs`, `assets/` | Windows icon/VERSIONINFO resource; `pixelplayer.png`, `pixelplayer.ico`, artist data |
 | `tools/build_icon.py`, `tools/orig_icon.png` | Icon generator (Pillow) and source glyph |
 
 ## Contributors
 
 - **skywin-netizen** — fork owner and author of the PC version.
-- **opencode/deepseek** — AI pair-programmer: Rust app architecture, Material 3 Expressive UI port to `egui`, audio engine, library/tags/covers, lyrics screen, icon and docs.
+- **opencode/deepseek** — AI pair-programmer: Rust app architecture, Material 3 Expressive UI port to `egui`, audio engine, library/tags/covers, artist database, metadata editor, equalizer, lyrics screen, icon and docs.
 
 ## License
 
@@ -75,9 +79,12 @@ GPL-3.0-or-later (`LICENSE`), inherited from PixelPlayer. Design and original ic
 - **Только выбранная папка:** сканируются вложенные папки выбранной (до 16 уровней), системные и скрытые папки с точкой пропускаются.
 - **Автообновление:** добавленные, изменённые и удалённые файлы в папке музыки появляются в библиотеке в течение секунды — без перезапуска и пересканирования, воспроизведение не прерывается.
 - **Теги и обложки:** название, исполнитель, альбом, номер трека, год и длительность из тегов; обложки из тегов или `cover.jpg` / `folder.jpg` / `front.*`, кэш в `%APPDATA%\PixelPlayerPC\covers`.
-- **Исполнитель из имени файла:** если тег исполнителя пуст, распознаются пять шаблонов: `Artist - Title`, `Artist – Title` / `Artist — Title`, `Artist | Title`, `[Artist] Title` / `(Artist) Title` и нумерованные `01. Artist - Title` / `01 - Artist - Title`.
+- **База ников исполнителей:** 740+ артистов и 2 300+ вариантов написания — сначала мировые чарты, затем нишевые/инди/электронная сцена (Lumi Athena, Pastel Ghost, Mareux…), русские, K-pop, J-pop, латиноамериканские, афробит, индийские. Сравнение игнорирует регистр, пунктуацию, пробелы, диакритику, leet-цифры и кириллические двойники, поэтому `p4stel gh0st`, `PastelGhost - Topic` и `Pastel Ghost` приводятся к `Pastel Ghost` в тегах и именах файлов.
+- **Исполнитель из имени файла:** если тег исполнителя пуст, распознаются пять шаблонов: `Artist - Title`, `Artist – Title` / `Artist — Title`, `Artist | Title`, `[Artist] Title` / `(Artist) Title` и нумерованные `01. Artist - Title` / `01 - Artist - Title`; иначе известный ник, слитый с названием (`T-Pain Buy U a Drank`, `pastel ghost iris`), отделяется по базе ников.
+- **Редактор метаданных:** меню песни → **Edit metadata** меняет название, исполнителя, альбом, исполнителя альбома, номер трека и год и записывает их прямо в тег файла (ID3v2, Vorbis comments, MP4 ilst, RIFF INFO); библиотека, альбомы, исполнители, палитра и играющий трек обновляются сразу.
+- **Эквалайзер:** 10-полосный графический эквалайзер (31 Гц – 16 кГц), 13 пресетов, полосы ±12 дБ и предусиление, применяется к играющему треку на лету; открывается кнопкой EQ рядом с громкостью в Now Playing или из Settings.
 - **Динамическая палитра:** интерфейс перестраивается под доминирующий оттенок текущей обложки (без трека — фирменный фиолетовый).
-- **Экраны:** Home (Your Mix, статистика, Play/Shuffle, коллаж обложек), Library (песни / альбомы / исполнители, сортировка, избранное), Search, Now Playing (волнистый прогресс, shuffle, repeat, громкость), Lyrics (теги или `.lrc`, синхронизация/статичный текст), мини-плеер, настройки.
+- **Экраны:** Home (Your Mix, статистика, Play/Shuffle, коллаж обложек), Library (песни / альбомы / исполнители, сортировка, избранное), Search, Now Playing (волнистый прогресс, shuffle, repeat, громкость + EQ), Lyrics (теги или `.lrc`, синхронизация/статичный текст), мини-плеер, настройки.
 - **Форматы:** MP3, FLAC, WAV, OGG/OGA (Vorbis), M4A/AAC без перекодирования. Контейнер определяется по содержимому, поэтому M4A/AAC-файл с расширением `.mp3` всё равно сканируется и играет.
 
 ## Горячие клавиши
@@ -88,7 +95,7 @@ GPL-3.0-or-later (`LICENSE`), inherited from PixelPlayer. Design and original ic
 | `←` / `→` | Перемотка на 5 секунд |
 | `↑` / `↓` | Громкость ±5% |
 | `Ctrl + F` | Поиск |
-| `Esc` | Назад / закрыть меню или настройки |
+| `Esc` | Назад / закрыть меню, редактор, эквалайзер или настройки |
 
 ## Сборка
 
@@ -106,15 +113,16 @@ cargo build --release
 |---|---|
 | `src/main.rs`, `src/app.rs` | Точка входа, окно/иконка, состояние, очередь, сканирование, горячие клавиши |
 | `src/theme.rs`, `src/palette.rs`, `src/widgets.rs`, `src/icons.rs` | Роли цветов и шрифты Material, палитра обложки, виджеты, векторные иконки |
-| `src/audio.rs`, `src/library.rs`, `src/covers.rs`, `src/lyrics.rs`, `src/model.rs` | Аудиодвижок, обход папки/теги, загрузка обложек, LRC, модели данных |
-| `src/ui/*` | Верхняя панель, Home, Search, Library, Now Playing, Lyrics, мини-плеер, оверлеи |
-| `build.rs`, `assets/` | Ресурс иконки/VERSIONINFO; `pixelplayer.png`, `pixelplayer.ico` |
+| `src/audio.rs`, `src/eq.rs`, `src/library.rs`, `src/covers.rs`, `src/lyrics.rs`, `src/model.rs` | Аудиодвижок, 10-полосный biquad-эквалайзер, обход папки/теги и запись тегов, загрузка обложек, LRC, модели данных |
+| `src/artists_db.rs`, `assets/artists_1..3.txt` | База ников исполнителей (748 артистов, 2 331 имя) и сопоставление; данные в текстовых файлах |
+| `src/ui/*` | Верхняя панель, Home, Search, Library, Now Playing, Lyrics, мини-плеер, оверлеи (настройки, эквалайзер, редактор метаданных) |
+| `build.rs`, `assets/` | Ресурс иконки/VERSIONINFO; `pixelplayer.png`, `pixelplayer.ico`, база ников |
 | `tools/build_icon.py`, `tools/orig_icon.png` | Генератор иконки (Pillow) и исходный глиф |
 
 ## Участники
 
 - **skywin-netizen** — владелец форка и автор ПК-версии.
-- **opencode/deepseek** — AI-соавтор: архитектура Rust-приложения, порт интерфейса Material 3 Expressive на `egui`, аудиодвижок, библиотека/теги/обложки, экран лирики, иконка и документация.
+- **opencode/deepseek** — AI-соавтор: архитектура Rust-приложения, порт интерфейса Material 3 Expressive на `egui`, аудиодвижок, библиотека/теги/обложки, база ников исполнителей, редактор метаданных, эквалайзер, экран лирики, иконка и документация.
 
 ## Лицензия
 

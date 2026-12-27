@@ -157,6 +157,106 @@ pub fn guess_from_filename(stem: &str) -> Option<NameGuess> {
     None
 }
 
+/// File-name guess + alias-database cleanup. First the five separator patterns
+/// (`Artist - Title`, dashes, pipes, brackets, numbered), then a known artist name glued to the
+/// title (`T-Pain Buy U a Drank`, `pastel ghost iris`). The artist is canonicalized through the
+/// nickname DB, so `p4stel gh0st - iris` becomes `Pastel Ghost` + `iris`.
+pub fn guess_metadata(stem: &str) -> Option<NameGuess> {
+    if let Some(mut g) = guess_from_filename(stem) {
+        g.artist = crate::artists_db::resolve_artist_field(&g.artist);
+        return Some(g);
+    }
+    let m = crate::artists_db::detect_in_title(stem)?;
+    Some(NameGuess {
+        artist: m.artist.to_owned(),
+        title: Some(m.rest),
+        track: None,
+    })
+}
+
+/// Editable metadata written back into the audio file's tag.
+#[derive(Clone, Default)]
+pub struct TagEdit {
+    pub title: String,
+    pub artist: String,
+    pub album: String,
+    pub album_artist: String,
+    pub track: Option<u32>,
+    pub year: Option<u32>,
+}
+
+/// Write the edited fields into the file's existing primary tag (or create the format's native
+/// tag when the file has none): ID3v2 for MP3/AAC, Vorbis comments for FLAC/OGG/Opus, ilst for
+/// MP4/M4A, RIFF INFO for WAV. Returns a readable error string on failure.
+pub fn write_tags(path: &Path, edit: &TagEdit) -> Result<(), String> {
+    use lofty::config::WriteOptions;
+    use lofty::file::{AudioFile, FileType, TaggedFileExt};
+    use lofty::tag::{Accessor, ItemKey, Tag, TagType};
+
+    let mut tagged = lofty::probe::Probe::open(path)
+        .map_err(|e| format!("Cannot open file: {e}"))?
+        .guess_file_type()
+        .map_err(|e| format!("Cannot detect format: {e}"))?
+        .read()
+        .map_err(|e| format!("Cannot read tags: {e}"))?;
+
+    let tag_type = if let Some(t) = tagged.primary_tag() {
+        t.tag_type()
+    } else {
+        match tagged.file_type() {
+            FileType::Mpeg | FileType::Aac => TagType::Id3v2,
+            FileType::Flac | FileType::Vorbis | FileType::Opus | FileType::Speex => TagType::VorbisComments,
+            FileType::Mp4 => TagType::Mp4Ilst,
+            FileType::Wav | FileType::Aiff => TagType::RiffInfo,
+            FileType::Ape | FileType::Mpc | FileType::WavPack => TagType::Ape,
+            _ => TagType::Id3v2,
+        }
+    };
+    if !tagged.supports_tag_type(tag_type) {
+        return Err(format!("This file format does not support {tag_type:?} tags"));
+    }
+    if tagged.tag(tag_type).is_none() {
+        tagged.insert_tag(Tag::new(tag_type));
+    }
+    let tag = tagged
+        .tag_mut(tag_type)
+        .ok_or_else(|| "Cannot create tag in this file".to_string())?;
+
+    tag.set_title(edit.title.trim().to_owned());
+    tag.set_artist(edit.artist.trim().to_owned());
+    tag.set_album(edit.album.trim().to_owned());
+    if edit.album_artist.trim().is_empty() {
+        tag.remove_key(&ItemKey::AlbumArtist);
+    } else {
+        tag.insert_text(ItemKey::AlbumArtist, edit.album_artist.trim().to_owned());
+    }
+    match edit.track {
+        Some(t) if t > 0 => tag.set_track(t),
+        _ => tag.remove_track(),
+    }
+    match edit.year {
+        Some(y) if y > 0 => tag.set_year(y),
+        _ => tag.remove_year(),
+    }
+
+    let mut file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(path)
+        .map_err(|e| format!("Cannot open file for writing: {e}"))?;
+    tagged
+        .save_to(&mut file, WriteOptions::default())
+        .map_err(|e| format!("Cannot save tags: {e}"))?;
+    Ok(())
+}
+
+/// Re-read one file from disk into a fresh `Song` (used after tag edits).
+pub fn probe_song(path: &Path) -> Option<Song> {
+    let covers = covers_dir();
+    let mut folder_art = HashMap::new();
+    read_song(path, &covers, &mut folder_art)
+}
+
 pub fn hash_bytes(bytes: &[u8]) -> String {
     let mut h: u64 = 0xcbf29ce484222325;
     for b in bytes {
@@ -237,8 +337,27 @@ fn read_song(path: &Path, covers: &Path, folder_art: &mut HashMap<PathBuf, Optio
     {
         artist = None;
     }
-    // No artist tag: try the five file-name patterns before falling back to "Unknown Artist".
-    let guess = if artist.is_none() { guess_from_filename(&stem) } else { None };
+    // Canonicalize known nicknames (any spelling / leet / translit variation) against the alias DB.
+    if let Some(a) = artist.take() {
+        let c = crate::artists_db::resolve_artist_field(&a);
+        artist = if c.trim().is_empty() { None } else { Some(c) };
+    }
+    if let Some(a) = album_artist.take() {
+        let c = crate::artists_db::resolve_artist_field(&a);
+        album_artist = if c.trim().is_empty() { None } else { Some(c) };
+    }
+    // No artist tag: try the file-name patterns, then a known artist name prefix, before
+    // falling back to "Unknown Artist".
+    let mut guess = if artist.is_none() { guess_metadata(&stem) } else { None };
+    if artist.is_none() && guess.is_none() {
+        // A title tag like "T-Pain Buy U a Drank" with no artist tag: split off a known nick.
+        if let Some(t) = title.clone() {
+            if let Some(m) = crate::artists_db::detect_in_title(&t) {
+                title = Some(m.rest.clone());
+                guess = Some(NameGuess { artist: m.artist.to_owned(), title: Some(m.rest), track: None });
+            }
+        }
+    }
     if let Some(g) = &guess {
         if track.is_none() {
             track = g.track;
@@ -533,6 +652,54 @@ mod tests {
         d.extend_from_slice(&data_len.to_le_bytes());
         d.resize(44 + data_len as usize, 0);
         std::fs::write(path, d).unwrap();
+    }
+
+    #[test]
+    fn guess_metadata_uses_alias_db_and_title_prefix() {
+        let g = guess_metadata("p4stel gh0st - iris").unwrap();
+        assert_eq!(g.artist, "Pastel Ghost");
+        assert_eq!(g.title.as_deref(), Some("iris"));
+        let g = guess_metadata("TV GIRL - not allowed").unwrap();
+        assert_eq!(g.artist, "TV Girl");
+        assert_eq!(g.title.as_deref(), Some("not allowed"));
+        let g = guess_metadata("T-Pain Buy U a Drank").unwrap();
+        assert_eq!(g.artist, "T-Pain");
+        assert_eq!(g.title.as_deref(), Some("Buy U a Drank"));
+        let g = guess_metadata("lumi_athena | go tell aunt rhody").unwrap();
+        assert_eq!(g.artist, "Lumi Athena");
+        assert_eq!(g.title.as_deref(), Some("go tell aunt rhody"));
+        assert!(guess_metadata("just a title").is_none());
+    }
+
+    #[test]
+    fn write_tags_roundtrip() {
+        let dir = std::env::temp_dir().join(format!("ppc_tags_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("tag test.wav");
+        write_wav(&path);
+        let edit = TagEdit {
+            title: "New Title".into(),
+            artist: "Lumi Athena".into(),
+            album: "Album X".into(),
+            album_artist: "Lumi Athena".into(),
+            track: Some(3),
+            year: Some(2024),
+        };
+        write_tags(&path, &edit).expect("wav tags should be writable");
+        let song = probe_song(&path).expect("edited file should still decode");
+        assert_eq!(song.title, "New Title");
+        assert_eq!(song.artist, "Lumi Athena");
+        assert_eq!(song.album, "Album X");
+        assert_eq!(song.track, Some(3));
+        assert_eq!(song.year, Some(2024));
+        // Second write overwrites instead of duplicating.
+        let edit2 = TagEdit { title: "Second".into(), artist: "p4stel gh0st".into(), ..Default::default() };
+        write_tags(&path, &edit2).expect("second write");
+        let song = probe_song(&path).unwrap();
+        assert_eq!(song.title, "Second");
+        assert_eq!(song.artist, "Pastel Ghost");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

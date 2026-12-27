@@ -22,6 +22,15 @@ pub struct Settings {
     /// 0 = title, 1 = artist, 2 = album, 3 = duration
     #[serde(default)]
     pub sort: u8,
+    /// Equalizer: on/off, preset index (255 = custom), preamp dB, per-band gain dB.
+    #[serde(default)]
+    pub eq_enabled: bool,
+    #[serde(default)]
+    pub eq_preset: u8,
+    #[serde(default)]
+    pub eq_preamp: f32,
+    #[serde(default = "default_eq_bands")]
+    pub eq_bands: [f32; crate::eq::BAND_COUNT],
 }
 
 fn default_volume() -> f32 {
@@ -29,6 +38,9 @@ fn default_volume() -> f32 {
 }
 fn default_true() -> bool {
     true
+}
+fn default_eq_bands() -> [f32; crate::eq::BAND_COUNT] {
+    [0.0; crate::eq::BAND_COUNT]
 }
 
 impl Default for Settings {
@@ -41,6 +53,10 @@ impl Default for Settings {
             favorites: Vec::new(),
             lyrics_synced: true,
             sort: 0,
+            eq_enabled: false,
+            eq_preset: 0,
+            eq_preamp: 0.0,
+            eq_bands: default_eq_bands(),
         }
     }
 }

@@ -194,8 +194,9 @@ impl PixelPlayer {
             }
         }
 
-        // ── volume ──
-        let vol_w = 240.0;
+        // ── volume + equalizer entry ──
+        let eq_btn_w = 44.0;
+        let vol_w = 292.0;
         let vx = col.center().x - vol_w / 2.0;
         crate::icons::draw(
             ui.painter(),
@@ -203,13 +204,24 @@ impl PixelPlayer {
             Rect::from_center_size(pos2(vx + 12.0, vol_cy), vec2(20.0, 20.0)),
             s.text_dim,
         );
-        let srect = Rect::from_min_size(pos2(vx + 34.0, vol_cy - 10.0), vec2(vol_w - 48.0, 20.0));
+        let srect = Rect::from_min_size(pos2(vx + 34.0, vol_cy - 10.0), vec2(vol_w - 48.0 - eq_btn_w, 20.0));
         if let Some(v) = slider(ui, srect, self.volume, s.primary, alpha(s.text_dim, 0.32), "np-vol") {
             self.set_volume(v);
         }
         if ui.input(|i| i.pointer.any_released()) && (self.volume - self.settings.volume).abs() > 0.0005 {
             self.settings.volume = self.volume;
             self.settings.save();
+        }
+        // Equalizer button: lit when the EQ is enabled, opens the panel.
+        let eq_on = self.settings.eq_enabled;
+        let eq_r = Rect::from_center_size(pos2(vx + vol_w - 22.0, vol_cy), vec2(38.0, 38.0));
+        let (eq_bg, eq_hov, eq_fg) = if eq_on || self.eq_open {
+            (mix(s.np_bg, s.primary, 0.24), mix(s.np_bg, s.primary, 0.36), s.primary)
+        } else {
+            (Color32::TRANSPARENT, alpha(s.text, 0.10), s.text_dim)
+        };
+        if icon_btn(ui, eq_r, Icon::Equalizer, eq_bg, eq_hov, eq_fg, 19.0, 0.50, "np-eq").clicked() {
+            self.eq_open = !self.eq_open;
         }
     }
 }

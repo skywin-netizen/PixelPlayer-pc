@@ -27,6 +27,7 @@ pub enum Icon {
     Close,
     Equalizer,
     Check,
+    Edit,
 }
 
 fn pt(r: Rect, x: f32, y: f32) -> Pos2 {
@@ -243,6 +244,19 @@ pub fn draw(p: &Painter, icon: Icon, rect: Rect, color: Color32) {
         }
         Icon::Check => {
             poly(p, r, &[(-0.28, 0.02), (-0.08, 0.22), (0.30, -0.20)], false, 0.11, color);
+        }
+        Icon::Edit => {
+            // pencil body
+            poly(
+                p,
+                r,
+                &[(-0.34, 0.34), (-0.26, 0.10), (0.16, -0.32), (0.32, -0.16), (-0.10, 0.26), (-0.34, 0.34)],
+                false,
+                w,
+                color,
+            );
+            line(p, r, (0.08, -0.24), (0.24, -0.08), w * 0.9, color);
+            line(p, r, (-0.34, 0.34), (-0.10, 0.26), w * 0.9, color);
         }
     }
 }
