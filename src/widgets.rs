@@ -141,12 +141,13 @@ pub fn icon_btn(
     resp
 }
 
-/// Pill button with a label and an optional leading icon.
+/// Pill button with a label and an optional leading icon. Every labeled button in the app
+/// shares one bold UI face (matching the EQ pill); callers only choose the size.
 pub fn pill_btn(
     ui: &mut Ui,
     rect: Rect,
     label: &str,
-    font: FontId,
+    size: f32,
     bg: Color32,
     hover_bg: Color32,
     fg: Color32,
@@ -162,7 +163,7 @@ pub fn pill_btn(
     } else if t > 0.01 {
         painter.rect_filled(rect, rounding, Color32::from_rgba_unmultiplied(hover_bg.r(), hover_bg.g(), hover_bg.b(), (hover_bg.a() as f32 * t) as u8));
     }
-    let g = painter.layout_no_wrap(label.to_owned(), font, fg);
+    let g = painter.layout_no_wrap(label.to_owned(), font_bold(size), fg);
     let icon_side = icon.map(|(_, sc)| rect.height() * sc).unwrap_or(0.0);
     let gap = if icon.is_some() { rect.height() * 0.16 } else { 0.0 };
     let total = g.size().x + if icon.is_some() { icon_side + gap } else { 0.0 };
@@ -268,6 +269,49 @@ pub fn slider(ui: &mut Ui, rect: Rect, frac: f32, active: Color32, track: Color3
         ui.ctx().set_cursor_icon(eframe::egui::CursorIcon::PointingHand);
     }
     drag
+}
+
+/// Draw a slim slider (4 px track, round thumb) at a given fraction without handling input.
+/// Returns the thumb x position.
+pub fn paint_slider(painter: &Painter, x0: f32, cy: f32, x1: f32, frac: f32, active: Color32, track: Color32) -> f32 {
+    let frac = frac.clamp(0.0, 1.0);
+    let x = x0 + (x1 - x0) * frac;
+    painter.line_segment([pos2(x0, cy), pos2(x1, cy)], Stroke::new(4.0, track));
+    painter.line_segment([pos2(x0, cy), pos2(x, cy)], Stroke::new(4.0, active));
+    painter.circle_filled(pos2(x, cy), 7.4, active);
+    x
+}
+
+/// Floating value pill above a slider thumb: filled bubble, bold ink text ink-centred on the thumb,
+/// caret pointing down at it. `fade` (0..=1) drives the 0.5 s fade-out after release.
+#[allow(clippy::too_many_arguments)]
+pub fn value_bubble(
+    painter: &Painter,
+    thumb_x: f32,
+    bottom_y: f32,
+    text: &str,
+    fill: Color32,
+    ink: Color32,
+    min_x: f32,
+    max_x: f32,
+    fade: f32,
+) {
+    if fade <= 0.001 {
+        return;
+    }
+    let g = painter.layout_no_wrap(text.to_owned(), font_bold(13.0), crate::theme::alpha(ink, fade));
+    let w = g.size().x + 18.0;
+    let h = 22.0;
+    let cx = thumb_x.clamp(min_x + w / 2.0, (max_x - w / 2.0).max(min_x + w / 2.0));
+    let rect = Rect::from_min_size(pos2(cx - w / 2.0, bottom_y - h), vec2(w, h));
+    let c = crate::theme::alpha(fill, fade);
+    painter.add(Shape::convex_polygon(
+        vec![pos2(cx - 4.2, bottom_y - 0.8), pos2(cx + 4.2, bottom_y - 0.8), pos2(cx, bottom_y + 4.4)],
+        c,
+        Stroke::NONE,
+    ));
+    painter.rect_filled(rect, 11.0, c);
+    draw_galley(painter, rect.center(), Align2::CENTER_CENTER, g);
 }
 
 /// Vertical fader for the equalizer bands. `value` is -1.0..=1.0 (bottom to top), zero at centre.

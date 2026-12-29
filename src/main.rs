@@ -5,6 +5,7 @@ mod artists_db;
 mod audio;
 mod covers;
 mod eq;
+mod handoff;
 mod icons;
 mod library;
 mod lyrics;
@@ -17,6 +18,8 @@ mod widgets;
 use app::PixelPlayer;
 use eframe::egui;
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
 use std::time::Duration;
 
 fn main() -> eframe::Result<()> {
@@ -40,6 +43,11 @@ fn main() -> eframe::Result<()> {
         })
     };
 
+    // Single instance: close the running PixelPlayer (any previous version) first. Builds that
+    // support the session handoff flush their playback state for us to resume below.
+    handoff::take_over_previous();
+    let handoff_flag = Arc::new(AtomicBool::new(false));
+
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("PixelPlayer")
         .with_inner_size([1140.0, 620.0])
@@ -54,10 +62,15 @@ fn main() -> eframe::Result<()> {
         ..Default::default()
     };
 
+    let flag_for_app = handoff_flag.clone();
     eframe::run_native(
         "PixelPlayer",
         options,
-        Box::new(move |cc| Ok(Box::new(PixelPlayerApp { inner: PixelPlayer::new(cc, cli_folder) }))),
+        Box::new(move |cc| {
+            let inner = PixelPlayer::new(cc, cli_folder, flag_for_app);
+            handoff::start_handoff_watcher(handoff_flag.clone(), cc.egui_ctx.clone());
+            Ok(Box::new(PixelPlayerApp { inner }))
+        }),
     )
 }
 
@@ -84,6 +97,8 @@ impl eframe::App for PixelPlayerApp {
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         self.inner.settings.volume = self.inner.volume;
+        self.inner.settings.playback_speed = self.inner.speed;
         self.inner.settings.save();
+        self.inner.save_session();
     }
 }

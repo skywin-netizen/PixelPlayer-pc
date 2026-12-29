@@ -17,9 +17,11 @@ Grab `pixelplayer-pc.exe` (~8 MB, single file, no installer) from [Releases](htt
 - **Artist from filename:** when the artist tag is missing, five filename patterns are recognised: `Artist - Title`, `Artist – Title` / `Artist — Title`, `Artist | Title`, `[Artist] Title` / `(Artist) Title`, and numbered `01. Artist - Title` / `01 - Artist - Title`; otherwise a known artist prefix glued to the title (`T-Pain Buy U a Drank`, `pastel ghost iris`) is split off using the nickname database.
 - **Automatic tag correction:** during scanning and whenever a file appears or changes in the watched folder, the player uses the nickname database to determine which part is the artist and which is the song title and writes the result straight into the file tag. Upload junk is removed first — `(Official Video)`, `(Lyrics)`, `[HD]`, `(Audio)`, `- Topic`, language/translation tags and similar noise — then: canonical artist / album-artist names; `Artist - Title` split out of a title or artist field; an artist name repeated in the title removed when it matches the tag artist (any alias); when the title names a different known artist, the title's artist wins and the wrong tag artist is replaced (unless the filename itself backs the tag), e.g. tag `TV Girl` + title `Pastel Ghost - iris` → artist `Pastel Ghost`, title `iris`; swapped artist/title fields confirmed by the filename; and track numbers from numbered files. Only fields backed by the database are rewritten; album, year and cover stay untouched, and files by artists unknown to the database are left as they are.
 - **Metadata editor:** song menu → **Edit metadata** changes title, artist, album, album artist, track and year and writes them straight into the file tag (ID3v2, Vorbis comments, MP4 ilst, RIFF INFO); library, albums, artists, palette and the playing track refresh immediately.
-- **Equalizer:** 10-band graphic EQ (31 Hz – 16 kHz) with 13 presets, ±12 dB bands and preamp, applied live to the playing track; open it from the EQ button next to the volume slider in Now Playing or from Settings.
+- **Equalizer:** 10-band graphic EQ (31 Hz – 16 kHz) with 13 built-in presets and your own saved presets, ±12 dB bands and preamp, applied live to the playing track; open it from the EQ pill in Now Playing or from Settings. **Save preset** stores the current preamp and ten bands under a name; user presets appear as chips under **My presets** and can be applied or deleted.
+- **Speed and volume capsule:** one tonal capsule under the Now Playing controls holds both sliders — playback speed on the left (0.6×–1.4× in 0.1 steps, pitch follows like a sped-up record) and volume on the right (0–100). A filled readout bubble sits centred over the thumb while dragging and fades out over half a second after release.
+- **Single instance with handoff:** launching a newer `pixelplayer-pc.exe` closes the running copy and resumes the same track at the same position, with the queue, shuffle, repeat, speed, volume and EQ settings intact.
 - **Dynamic palette:** the whole UI adapts to the current cover's dominant hue (brand violet when idle).
-- **Screens:** Home (Your Mix, stats, Play/Shuffle, animated cover collage), Library (Songs / Albums / Artists, sorting, favorites), Search, Now Playing (wavy seek bar, shuffle, repeat, volume + EQ), Lyrics (tags or `.lrc`, synced/static), mini-player, settings.
+- **Screens:** Home (Your Mix, stats, Play/Shuffle, animated cover collage), Library (Songs / Albums / Artists, sorting, favorites), Search, Now Playing (wavy seek bar, shuffle, repeat, speed + volume capsule, EQ), Lyrics (tags or `.lrc`, synced/static), mini-player, settings.
 - **Formats:** MP3, FLAC, WAV, OGG/OGA (Vorbis), M4A/AAC, decoded without re-encoding. The container is detected from content, so an M4A/AAC file renamed to `.mp3` still scans and plays.
 
 ## Hotkeys
@@ -46,12 +48,12 @@ Output: `target\release\pixelplayer-pc.exe` (~8 MB). `build.rs` embeds the Mater
 
 | Path | Purpose |
 |---|---|
-| `src/main.rs`, `src/app.rs` | Entry point, window/icon, app state, queue, scanning, hotkeys |
+| `src/main.rs`, `src/app.rs`, `src/handoff.rs` | Entry point, window/icon, app state, queue, scanning, hotkeys, single-instance session handoff |
 | `src/theme.rs`, `src/palette.rs`, `src/widgets.rs`, `src/icons.rs` | Material color roles and fonts, cover palette, widgets, vector icons |
 | `src/audio.rs`, `src/eq.rs`, `src/library.rs`, `src/covers.rs`, `src/lyrics.rs`, `src/model.rs` | Audio engine, 10-band biquad EQ, folder scanner/tags and tag writing, cover loader, LRC parser, data models |
 | `src/artists_db.rs`, `assets/artists_1..7.txt` | Artist alias database (3,822 artists, 9,397 names and aliases) and matcher; plain-text data |
 | `src/ui/*` | Top bar, Home, Search, Library, Now Playing, Lyrics, mini-player, overlays (settings, equalizer, metadata editor) |
-| `build.rs`, `assets/` | Windows icon/VERSIONINFO resource; `pixelplayer.png`, `pixelplayer.ico`, artist data |
+| `build.rs`, `assets/` | Windows icon/VERSIONINFO resource; `pixelplayer.png`, `pixelplayer.ico`, `volume_ref.png` (speaker glyph), artist data |
 | `tools/build_icon.py`, `tools/orig_icon.png` | Icon generator (Pillow) and source glyph |
 
 ## Contributors
@@ -84,9 +86,11 @@ GPL-3.0-or-later (`LICENSE`), inherited from PixelPlayer. Design and original ic
 - **Исполнитель из имени файла:** если тег исполнителя пуст, распознаются пять шаблонов: `Artist - Title`, `Artist – Title` / `Artist — Title`, `Artist | Title`, `[Artist] Title` / `(Artist) Title` и нумерованные `01. Artist - Title` / `01 - Artist - Title`; иначе известный ник, слитый с названием (`T-Pain Buy U a Drank`, `pastel ghost iris`), отделяется по базе ников.
 - **Автоисправление тегов:** при сканировании и при появлении или изменении файла в отслеживаемой папке плеер по базе ников определяет, где исполнитель, а где название, и записывает результат прямо в тег файла. Сначала убирается мусор загрузок — `(Official Video)`, `(Lyrics)`, `[HD]`, `(Audio)`, `- Topic`, языковые метки и прочее, — затем: канонические имена исполнителя и исполнителя альбома; разбор `Artist - Title` из названия или поля исполнителя; удаление ника из названия, если он совпадает с исполнителем в теге (в любом написании); если в названии указан другой известный артист, побеждает он и неверный исполнитель в теге заменяется (если только само имя файла не подтверждает тег), например тег `TV Girl` + название `Pastel Ghost - iris` → исполнитель `Pastel Ghost`, название `iris`; перепутанные поля исполнитель/название (если имя файла подтверждает); номер трека из нумерованных файлов. Перезаписываются только поля, подтверждённые базой; альбом, год и обложка остаются как были, а файлы артистов, которых нет в базе, не трогаются.
 - **Редактор метаданных:** меню песни → **Edit metadata** меняет название, исполнителя, альбом, исполнителя альбома, номер трека и год и записывает их прямо в тег файла (ID3v2, Vorbis comments, MP4 ilst, RIFF INFO); библиотека, альбомы, исполнители, палитра и играющий трек обновляются сразу.
-- **Эквалайзер:** 10-полосный графический эквалайзер (31 Гц – 16 кГц), 13 пресетов, полосы ±12 дБ и предусиление, применяется к играющему треку на лету; открывается кнопкой EQ рядом с громкостью в Now Playing или из Settings.
+- **Эквалайзер:** 10-полосный графический эквалайзер (31 Гц – 16 кГц): 13 встроенных пресетов и свои сохранённые, полосы ±12 дБ и предусиление, применяется к играющему треку на лету; открывается кнопкой-пилюлей EQ в Now Playing или из Settings. **Save preset** сохраняет текущие предусиление и десять полос под именем; свои пресеты показываются чипами в разделе **My presets**, применяются и удаляются.
+- **Капсула скорости и громкости:** одна тональная капсула под управлением в Now Playing вмещает оба ползунка — скорость слева (0,6×–1,4× с шагом 0,1, тон меняется вместе со скоростью, как у ускоренной пластинки) и громкость справа (0–100). Залитый пузырёк со значением стоит ровно над бегунком, пока его тянут, и плавно растворяется за полсекунды после отпускания.
+- **Один экземпляр с передачей сессии:** запуск нового `pixelplayer-pc.exe` закрывает работающую копию и продолжает тот же трек с той же позиции — очередь, shuffle, repeat, скорость, громкость и настройки эквалайзера сохраняются.
 - **Динамическая палитра:** интерфейс перестраивается под доминирующий оттенок текущей обложки (без трека — фирменный фиолетовый).
-- **Экраны:** Home (Your Mix, статистика, Play/Shuffle, коллаж обложек), Library (песни / альбомы / исполнители, сортировка, избранное), Search, Now Playing (волнистый прогресс, shuffle, repeat, громкость + EQ), Lyrics (теги или `.lrc`, синхронизация/статичный текст), мини-плеер, настройки.
+- **Экраны:** Home (Your Mix, статистика, Play/Shuffle, коллаж обложек), Library (песни / альбомы / исполнители, сортировка, избранное), Search, Now Playing (волнистый прогресс, shuffle, repeat, капсула скорости и громкости, EQ), Lyrics (теги или `.lrc`, синхронизация/статичный текст), мини-плеер, настройки.
 - **Форматы:** MP3, FLAC, WAV, OGG/OGA (Vorbis), M4A/AAC без перекодирования. Контейнер определяется по содержимому, поэтому M4A/AAC-файл с расширением `.mp3` всё равно сканируется и играет.
 
 ## Горячие клавиши
@@ -113,12 +117,12 @@ cargo build --release
 
 | Путь | Назначение |
 |---|---|
-| `src/main.rs`, `src/app.rs` | Точка входа, окно/иконка, состояние, очередь, сканирование, горячие клавиши |
+| `src/main.rs`, `src/app.rs`, `src/handoff.rs` | Точка входа, окно/иконка, состояние, очередь, сканирование, горячие клавиши, передача сессии между экземплярами |
 | `src/theme.rs`, `src/palette.rs`, `src/widgets.rs`, `src/icons.rs` | Роли цветов и шрифты Material, палитра обложки, виджеты, векторные иконки |
 | `src/audio.rs`, `src/eq.rs`, `src/library.rs`, `src/covers.rs`, `src/lyrics.rs`, `src/model.rs` | Аудиодвижок, 10-полосный biquad-эквалайзер, обход папки/теги и запись тегов, загрузка обложек, LRC, модели данных |
 | `src/artists_db.rs`, `assets/artists_1..7.txt` | База ников исполнителей (3 822 артиста, 9 397 имён и алиасов) и сопоставление; данные в текстовых файлах |
 | `src/ui/*` | Верхняя панель, Home, Search, Library, Now Playing, Lyrics, мини-плеер, оверлеи (настройки, эквалайзер, редактор метаданных) |
-| `build.rs`, `assets/` | Ресурс иконки/VERSIONINFO; `pixelplayer.png`, `pixelplayer.ico`, база ников |
+| `build.rs`, `assets/` | Ресурс иконки/VERSIONINFO; `pixelplayer.png`, `pixelplayer.ico`, `volume_ref.png` (глиф динамика), база ников |
 | `tools/build_icon.py`, `tools/orig_icon.png` | Генератор иконки (Pillow) и исходный глиф |
 
 ## Участники

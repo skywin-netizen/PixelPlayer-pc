@@ -36,8 +36,7 @@ impl PixelPlayer {
         if let Some(tex) = self.cover_tex(&song.cover) {
             crate::covers::paint_cover_id(ui.painter(), tex, cover_r, 26.0, WHITE);
         } else {
-            ui.painter().circle_filled(cover_r.center(), 26.0, s.card_hi);
-            crate::icons::draw(ui.painter(), Icon::Library, Rect::from_center_size(cover_r.center(), vec2(24.0, 24.0)), alpha(ink, 0.7));
+            crate::covers::paint_placeholder(ui.painter(), cover_r, 26.0, s.card_hi, s.primary_c, s.np_bg, 0.0);
         }
         fitted(ui, ui.painter(), pos2(cover_r.right() + 14.0, chip.center().y - 10.0), Align2::LEFT_CENTER, 200.0, &song.title, font_semi(17.5), ink);
         fitted(ui, ui.painter(), pos2(cover_r.right() + 14.0, chip.center().y + 11.0), Align2::LEFT_CENTER, 200.0, &song.artist, font_regular(13.5), dim);
@@ -156,14 +155,14 @@ impl PixelPlayer {
         let static_r = Rect::from_min_size(pos2(sx + seg_w + seg_gap, row2_cy - seg_h / 2.0), vec2(seg_w, seg_h));
         let synced_bg = if self.synced { s.secondary_c } else { Color32::TRANSPARENT };
         let synced_fg = if self.synced { s.on_secondary_c } else { alpha(ink, 0.7) };
-        if pill_btn(ui, synced_r, "Synced", font_semi(16.0), synced_bg, mix(s.secondary_c, WHITE, 0.15), synced_fg, seg_h / 2.0, None, "lyr-synced").clicked() {
+        if pill_btn(ui, synced_r, "Synced", 16.0, synced_bg, mix(s.secondary_c, WHITE, 0.15), synced_fg, seg_h / 2.0, None, "lyr-synced").clicked() {
             self.synced = true;
             self.settings.lyrics_synced = true;
             self.settings.save();
         }
         let static_bg = if !self.synced { s.secondary_c } else { dark };
         let static_fg = if !self.synced { s.on_secondary_c } else { ink };
-        if pill_btn(ui, static_r, "Static", font_semi(16.0), static_bg, mix(s.secondary_c, WHITE, 0.15), static_fg, seg_h / 2.0, None, "lyr-static").clicked() {
+        if pill_btn(ui, static_r, "Static", 16.0, static_bg, mix(s.secondary_c, WHITE, 0.15), static_fg, seg_h / 2.0, None, "lyr-static").clicked() {
             self.synced = false;
             self.settings.lyrics_synced = false;
             self.settings.save();

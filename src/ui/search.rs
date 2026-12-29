@@ -144,13 +144,13 @@ impl PixelPlayer {
                     let (row, _) = ui.allocate_exact_size(vec2(width, 44.0), Sense::hover());
                     let mut x = row.left() + 4.0;
                     for (ai, name) in &artist_hits {
-                        let tw = ui.fonts(|f| f.layout_no_wrap(name.clone(), font_semi(14.5), s.text)).size().x;
+                        let tw = ui.fonts(|f| f.layout_no_wrap(name.clone(), font_bold(14.5), s.text)).size().x;
                         let cw = tw + 32.0;
                         if x + cw > row.right() {
                             break;
                         }
                         let chip = Rect::from_min_size(pos2(x, row.top() + 2.0), vec2(cw, 38.0));
-                        if pill_btn(ui, chip, name, font_semi(14.5), s.card, mix(s.card, s.primary, 0.16), s.text, 19.0, None, ("srch-artist", *ai)).clicked() {
+                        if pill_btn(ui, chip, name, 14.5, s.card, mix(s.card, s.primary, 0.16), s.text, 19.0, None, ("srch-artist", *ai)).clicked() {
                             self.lib_tab = LibTab::Artists;
                             self.artist_open = Some(*ai);
                             self.album_open = None;
@@ -169,13 +169,13 @@ impl PixelPlayer {
                     let mut x = row.left() + 4.0;
                     for (ai, title, artist) in &album_hits {
                         let label = format!("{} — {}", title, artist);
-                        let tw = ui.fonts(|f| f.layout_no_wrap(label.clone(), font_semi(14.5), s.text)).size().x;
+                        let tw = ui.fonts(|f| f.layout_no_wrap(label.clone(), font_bold(14.5), s.text)).size().x;
                         let cw = tw + 32.0;
                         if x + cw > row.right() {
                             break;
                         }
                         let chip = Rect::from_min_size(pos2(x, row.top() + 2.0), vec2(cw, 38.0));
-                        if pill_btn(ui, chip, &label, font_semi(14.5), s.card, mix(s.card, s.primary, 0.16), s.text, 19.0, None, ("srch-album", *ai)).clicked() {
+                        if pill_btn(ui, chip, &label, 14.5, s.card, mix(s.card, s.primary, 0.16), s.text, 19.0, None, ("srch-album", *ai)).clicked() {
                             self.lib_tab = LibTab::Albums;
                             self.album_open = Some(*ai);
                             self.artist_open = None;

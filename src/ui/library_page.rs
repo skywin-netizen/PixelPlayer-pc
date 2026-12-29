@@ -57,7 +57,7 @@ impl PixelPlayer {
         ];
         let mut x = rect.left();
         for (tab, label) in tabs {
-            let tw = ui.fonts(|f| f.layout_no_wrap(label.to_owned(), font_semi(15.0), s.text)).size().x + 56.0;
+            let tw = ui.fonts(|f| f.layout_no_wrap(label.to_owned(), font_bold(15.0), s.text)).size().x + 56.0;
             let r = Rect::from_min_size(pos2(x, y), vec2(tw, 48.0));
             let active = self.lib_tab == tab;
             let (bg, hover_bg, fg) = if active {
@@ -65,7 +65,7 @@ impl PixelPlayer {
             } else {
                 (s.card, mix(s.card, s.primary, 0.12), s.text)
             };
-            if pill_btn(ui, r, label, font_semi(15.0), bg, hover_bg, fg, 24.0, None, ("libtab", label)).clicked() {
+            if pill_btn(ui, r, label, 15.0, bg, hover_bg, fg, 24.0, None, ("libtab", label)).clicked() {
                 self.lib_tab = tab;
                 self.sort_menu = false;
             }
@@ -92,7 +92,7 @@ impl PixelPlayer {
             ui,
             sort_r,
             &format!("Sort: {}", sort_label(self.settings.sort)),
-            font_semi(14.5),
+            14.5,
             if sort_active { s.primary_c } else { s.card_hi },
             if sort_active { mix(s.primary_c, s.primary, 0.14) } else { mix(s.card_hi, s.primary, 0.15) },
             if sort_active { s.on_primary_c } else { s.text },
@@ -117,9 +117,9 @@ impl PixelPlayer {
         let mut toolbar_right = sort_r.left() - 24.0;
         // Shuffle pill
         let shuffle_label = "Shuffle";
-        let sw = ui.fonts(|f| f.layout_no_wrap(shuffle_label.to_owned(), font_semi(15.5), s.text)).size().x + 64.0;
+        let sw = ui.fonts(|f| f.layout_no_wrap(shuffle_label.to_owned(), font_bold(15.5), s.text)).size().x + 64.0;
         let sh_r = Rect::from_min_size(inner.min, vec2(sw.max(132.0), 46.0));
-        if pill_btn(ui, sh_r, shuffle_label, font_semi(15.5), s.primary_c, mix(s.primary_c, s.primary, 0.16), s.on_primary_c, 23.0, Some((Icon::Shuffle, 0.44)), "lib-shuffle").clicked() {
+        if pill_btn(ui, sh_r, shuffle_label, 15.5, s.primary_c, mix(s.primary_c, s.primary, 0.16), s.on_primary_c, 23.0, Some((Icon::Shuffle, 0.44)), "lib-shuffle").clicked() {
             let ctx = ui.ctx().clone();
             self.play_all(&ctx, true);
         }
@@ -368,7 +368,7 @@ impl PixelPlayer {
 
         // play album button — bottom-right of the header block, clear of the text column
         let play_r = Rect::from_min_size(pos2(inner.right() - play_w, inner.top() + cover_side - 48.0), vec2(play_w, 48.0));
-        if pill_btn(ui, play_r, "Play album", font_semi(15.5), s.primary, mix(s.primary, crate::theme::WHITE, 0.15), s.on_primary, 24.0, Some((Icon::Play, 0.4)), "album-play").clicked() {
+        if pill_btn(ui, play_r, "Play album", 15.5, s.primary, mix(s.primary, crate::theme::WHITE, 0.15), s.on_primary, 24.0, Some((Icon::Play, 0.4)), "album-play").clicked() {
             let ctx = ui.ctx().clone();
             self.play_from(&ctx, album.songs.clone(), 0);
         }
@@ -453,7 +453,7 @@ impl PixelPlayer {
             .map(|(i, _)| i)
             .collect();
         let play_r = Rect::from_min_size(pos2(tx, inner.top() + side - 46.0), vec2(146.0, 46.0));
-        if pill_btn(ui, play_r, "Play artist", font_semi(15.0), s.primary, mix(s.primary, crate::theme::WHITE, 0.15), s.on_primary, 23.0, Some((Icon::Play, 0.4)), "artist-play").clicked() {
+        if pill_btn(ui, play_r, "Play artist", 15.0, s.primary, mix(s.primary, crate::theme::WHITE, 0.15), s.on_primary, 23.0, Some((Icon::Play, 0.4)), "artist-play").clicked() {
             let ctx = ui.ctx().clone();
             self.play_from(&ctx, order.clone(), 0);
         }

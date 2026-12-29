@@ -4,6 +4,7 @@
 
 use rodio::source::SeekError as RodioSeekError;
 use rodio::Source;
+use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -13,8 +14,19 @@ pub const FREQS: [f32; BAND_COUNT] = [31.0, 62.0, 125.0, 250.0, 500.0, 1000.0, 2
 pub const LABELS: [&str; BAND_COUNT] = ["31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"];
 pub const MAX_DB: f32 = 12.0;
 
-/// Preset index stored in settings: 0 = Flat, 1..PRESETS.len()-1 = named, CUSTOM = hand-edited.
+/// Preset index stored in settings: 0..PRESETS.len()-1 = built-in, USER_PRESET_BASE + i = user
+/// preset, CUSTOM_PRESET = hand-edited and not matching any saved preset.
 pub const CUSTOM_PRESET: u8 = 255;
+pub const USER_PRESET_BASE: u8 = 100;
+
+/// A user-saved equalizer preset (name + preamp + all ten band gains).
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+pub struct UserPreset {
+    pub name: String,
+    #[serde(default)]
+    pub preamp_db: f32,
+    pub gains_db: [f32; BAND_COUNT],
+}
 
 pub struct EqPreset {
     pub name: &'static str,
@@ -39,6 +51,32 @@ pub const PRESETS: &[EqPreset] = &[
 
 pub fn preset_name(index: u8) -> &'static str {
     PRESETS.get(index as usize).map(|p| p.name).unwrap_or("Custom")
+}
+
+/// Preset code for the i-th user preset.
+pub fn user_preset_code(i: usize) -> u8 {
+    USER_PRESET_BASE + i as u8
+}
+
+/// Index into `Settings::eq_user` when the stored code points at a user preset.
+pub fn user_preset_index(code: u8) -> Option<usize> {
+    if code >= USER_PRESET_BASE && code < CUSTOM_PRESET {
+        Some((code - USER_PRESET_BASE) as usize)
+    } else {
+        None
+    }
+}
+
+/// Display name for any stored preset code (built-in, user-saved, or "Custom").
+pub fn preset_label(code: u8, user: &[UserPreset]) -> String {
+    if let Some(i) = user_preset_index(code) {
+        if let Some(p) = user.get(i) {
+            return p.name.clone();
+        }
+    } else if let Some(p) = PRESETS.get(code as usize) {
+        return p.name.to_owned();
+    }
+    "Custom".to_owned()
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]

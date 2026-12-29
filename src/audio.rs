@@ -7,6 +7,7 @@ use rodio::{OutputStream, OutputStreamHandle, Sink, Source};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use symphonia::core::audio::{AudioBufferRef, SampleBuffer, SignalSpec};
@@ -301,16 +302,244 @@ impl Source for SymphoniaSource {
     }
 }
 
+pub const SPEED_MIN: f32 = 0.6;
+pub const SPEED_MAX: f32 = 1.4;
+pub const SPEED_STEP: f32 = 0.1;
+
+/// Magnet a raw speed value to the 0.1 grid inside 0.6..=1.4 (0.76 -> 0.8, 0.91 -> 0.9).
+pub fn snap_speed(v: f32) -> f32 {
+    // Snap in integer tenths, then divide once, so the grid values land on the same f32
+    // literals the rest of the app compares against (e.g. 9 / 10 == 0.9).
+    let tenths = (v.clamp(SPEED_MIN, SPEED_MAX) * 10.0).round() / 10.0;
+    tenths.clamp(SPEED_MIN, SPEED_MAX)
+}
+
+/// Slider position (0..1) -> snapped speed track position (0..1).
+pub fn snap_speed_track(t: f32) -> f32 {
+    (snap_speed(SPEED_MIN + t.clamp(0.0, 1.0) * (SPEED_MAX - SPEED_MIN)) - SPEED_MIN) / (SPEED_MAX - SPEED_MIN)
+}
+
+/// State shared between the UI thread (speed + reported track position) and the audio source.
+pub struct SpeedShared {
+    speed_bits: AtomicU32,
+    pos_bits: AtomicU64,
+}
+
+impl SpeedShared {
+    pub fn new(speed: f32) -> Self {
+        Self {
+            speed_bits: AtomicU32::new(speed.to_bits()),
+            pos_bits: AtomicU64::new(0f64.to_bits()),
+        }
+    }
+    pub fn speed(&self) -> f32 {
+        f32::from_bits(self.speed_bits.load(Ordering::Relaxed))
+    }
+    pub fn set_speed(&self, speed: f32) {
+        self.speed_bits.store(speed.to_bits(), Ordering::Relaxed);
+    }
+    /// Track position in seconds of the original (unscaled) recording.
+    pub fn position(&self) -> f64 {
+        f64::from_bits(self.pos_bits.load(Ordering::Relaxed))
+    }
+    fn set_position(&self, secs: f64) {
+        self.pos_bits.store(secs.to_bits(), Ordering::Relaxed);
+    }
+}
+
+/// Playback-speed stage: variable-rate resampler wrapped around the decoded i16 stream.
+/// The pitch follows the speed (resampling, like a sped-up record). Reports position in original
+/// track seconds so progress stays stable while the speed changes live. Speed 1.0x is a bit-exact
+/// pass-through.
+pub struct SpeedSource<S: Source<Item = i16>> {
+    inner: S,
+    shared: Arc<SpeedShared>,
+    channels: usize,
+    sample_rate: u32,
+    cur: Vec<i16>,
+    nxt: Vec<i16>,
+    have_cur: bool,
+    have_nxt: bool,
+    /// Fractional offset into `cur` (0..1); fractional frame position within the current frame.
+    cursor: f64,
+    /// Index of `cur` in inner frames, relative to the last seek target.
+    frame_idx: u64,
+    /// Track position (seconds) of the last seek target.
+    base_secs: f64,
+    out_ch: usize,
+    frame_out: Vec<i16>,
+    eof: bool,
+}
+
+impl<S: Source<Item = i16>> SpeedSource<S> {
+    pub fn new(inner: S, shared: Arc<SpeedShared>) -> Self {
+        let channels = inner.channels().max(1) as usize;
+        let sample_rate = inner.sample_rate().max(1);
+        Self {
+            inner,
+            shared,
+            channels,
+            sample_rate,
+            cur: vec![0; channels],
+            nxt: vec![0; channels],
+            have_cur: false,
+            have_nxt: false,
+            cursor: 0.0,
+            frame_idx: 0,
+            base_secs: 0.0,
+            out_ch: 0,
+            frame_out: vec![0; channels],
+            eof: false,
+        }
+    }
+
+    fn pull_frame(&mut self) -> Option<Vec<i16>> {
+        if self.eof {
+            return None;
+        }
+        let mut frame = Vec::with_capacity(self.channels);
+        for _ in 0..self.channels {
+            match self.inner.next() {
+                Some(s) => frame.push(s),
+                None => {
+                    self.eof = true;
+                    return None;
+                }
+            }
+        }
+        Some(frame)
+    }
+
+    fn ensure(&mut self) {
+        if !self.have_cur {
+            if let Some(f) = self.pull_frame() {
+                self.cur = f;
+                self.have_cur = true;
+            }
+        }
+        if self.have_cur && !self.have_nxt {
+            if let Some(f) = self.pull_frame() {
+                self.nxt = f;
+                self.have_nxt = true;
+            }
+        }
+    }
+
+    fn rotate(&mut self) {
+        self.frame_idx += 1;
+        if self.have_nxt {
+            std::mem::swap(&mut self.cur, &mut self.nxt);
+            self.have_cur = true;
+            self.have_nxt = false;
+            if let Some(f) = self.pull_frame() {
+                self.nxt = f;
+                self.have_nxt = true;
+            }
+        } else {
+            self.have_cur = false;
+        }
+    }
+
+    fn fill_frame(&mut self) -> bool {
+        self.ensure();
+        if !self.have_cur {
+            return false;
+        }
+        let speed = self.shared.speed().clamp(0.25, 4.0) as f64;
+        if (speed - 1.0).abs() < 1e-6 {
+            // unity: exact copy, one frame per frame
+            self.frame_out.copy_from_slice(&self.cur);
+            self.shared.set_position(self.base_secs + self.frame_idx as f64 / self.sample_rate as f64);
+            self.cursor = 0.0;
+            self.rotate();
+            return true;
+        }
+        let frac = self.cursor;
+        if frac <= 0.0 || !self.have_nxt {
+            self.frame_out.copy_from_slice(&self.cur);
+        } else {
+            for c in 0..self.channels {
+                let a = self.cur[c] as f64;
+                let b = self.nxt[c] as f64;
+                let v = a + (b - a) * frac;
+                self.frame_out[c] = v.round().clamp(i16::MIN as f64, i16::MAX as f64) as i16;
+            }
+        }
+        self.shared.set_position(self.base_secs + (self.frame_idx as f64 + self.cursor) / self.sample_rate as f64);
+        self.cursor += speed;
+        while self.cursor >= 1.0 {
+            if !self.have_nxt {
+                // past the final frame: stream ends
+                self.cursor = 0.0;
+                self.have_cur = false;
+                self.frame_idx += 1;
+                self.shared.set_position(self.base_secs + self.frame_idx as f64 / self.sample_rate as f64);
+                break;
+            }
+            self.cursor -= 1.0;
+            self.rotate();
+        }
+        true
+    }
+}
+
+impl<S: Source<Item = i16>> Iterator for SpeedSource<S> {
+    type Item = i16;
+    fn next(&mut self) -> Option<i16> {
+        if self.out_ch == 0 && !self.fill_frame() {
+            return None;
+        }
+        let s = self.frame_out[self.out_ch];
+        self.out_ch += 1;
+        if self.out_ch >= self.channels {
+            self.out_ch = 0;
+        }
+        Some(s)
+    }
+}
+
+impl<S: Source<Item = i16>> Source for SpeedSource<S> {
+    fn current_frame_len(&self) -> Option<usize> {
+        self.inner.current_frame_len()
+    }
+    fn channels(&self) -> u16 {
+        self.inner.channels()
+    }
+    fn sample_rate(&self) -> u32 {
+        self.inner.sample_rate()
+    }
+    fn total_duration(&self) -> Option<Duration> {
+        self.inner.total_duration()
+    }
+    fn try_seek(&mut self, pos: Duration) -> Result<(), RodioSeekError> {
+        // `pos` is in output (wall-clock) seconds of this stage; the caller divides by the speed.
+        let track = pos.as_secs_f64() * self.shared.speed().max(0.05) as f64;
+        self.inner.try_seek(Duration::from_secs_f64(track))?;
+        self.cur.fill(0);
+        self.nxt.fill(0);
+        self.have_cur = false;
+        self.have_nxt = false;
+        self.cursor = 0.0;
+        self.frame_idx = 0;
+        self.out_ch = 0;
+        self.eof = false;
+        self.base_secs = track;
+        self.shared.set_position(track);
+        Ok(())
+    }
+}
+
 pub struct AudioEngine {
     _stream: OutputStream,
     handle: OutputStreamHandle,
     sink: Sink,
     volume: f32,
     eq: Arc<EqShared>,
+    speed: Arc<SpeedShared>,
 }
 
 impl AudioEngine {
-    pub fn new(volume: f32) -> Result<Self, String> {
+    pub fn new(volume: f32, speed: f32) -> Result<Self, String> {
         let (stream, handle) =
             OutputStream::try_default().map_err(|e| format!("No audio output device: {e}"))?;
         let sink = Sink::try_new(&handle).map_err(|e| format!("Audio sink failed: {e}"))?;
@@ -322,6 +551,7 @@ impl AudioEngine {
             sink,
             volume,
             eq: Arc::new(EqShared::new(EqParams::default())),
+            speed: Arc::new(SpeedShared::new(speed)),
         })
     }
 
@@ -330,15 +560,25 @@ impl AudioEngine {
         self.eq.set(params);
     }
 
+    /// Change playback speed live (pitch follows speed).
+    pub fn set_speed(&self, speed: f32) {
+        self.speed.set_speed(speed);
+    }
+    pub fn speed(&self) -> f32 {
+        self.speed.speed()
+    }
+
     /// Load a file and start playing. Returns decoded duration if the header provides one.
     pub fn play_file(&mut self, path: &Path) -> Result<Option<f64>, String> {
         let source = SymphoniaSource::open(path)?;
         let dur = source.total_duration().map(|d| d.as_secs_f64());
         self.sink.stop();
+        self.speed.set_position(0.0);
         // A fresh sink after stop() guarantees clean seek state.
         self.sink = Sink::try_new(&self.handle).map_err(|e| format!("Audio sink failed: {e}"))?;
         self.sink.set_volume(self.volume);
-        self.sink.append(EqSource::new(source, self.eq.clone()));
+        self.sink
+            .append(SpeedSource::new(EqSource::new(source, self.eq.clone()), self.speed.clone()));
         self.sink.play();
         Ok(dur)
     }
@@ -356,14 +596,16 @@ impl AudioEngine {
     pub fn volume(&self) -> f32 {
         self.volume
     }
+    /// Seek to a position in original track seconds.
     pub fn seek(&self, secs: f64) -> bool {
         if secs < 0.0 {
             return false;
         }
-        self.sink.try_seek(Duration::from_secs_f64(secs)).is_ok()
+        let out_secs = secs / self.speed.speed().max(0.05) as f64;
+        self.sink.try_seek(Duration::from_secs_f64(out_secs)).is_ok()
     }
     pub fn position(&self) -> f64 {
-        self.sink.get_pos().as_secs_f64()
+        self.speed.position()
     }
     pub fn finished(&self) -> bool {
         self.sink.empty()
@@ -405,7 +647,7 @@ mod tests {
         }
         std::fs::write(&path, &data).unwrap();
 
-        let mut eng = AudioEngine::new(0.0).expect("audio device available in test env");
+        let mut eng = AudioEngine::new(0.0, 1.0).expect("audio device available in test env");
         eng.play_file(&path).expect("wav decodes");
         std::thread::sleep(Duration::from_millis(350));
         let pos = eng.position();
@@ -416,5 +658,24 @@ mod tests {
         let p2 = eng.position();
         assert!((p2 - p1).abs() < 0.08, "paused position must hold: {p1} -> {p2}");
         eng.stop();
+    }
+
+    #[test]
+    fn speed_snaps_to_tenth_grid() {
+        assert_eq!(snap_speed(0.76), 0.8);
+        assert_eq!(snap_speed(0.91), 0.9);
+        assert_eq!(snap_speed(0.3), SPEED_MIN);
+        assert_eq!(snap_speed(9.0), SPEED_MAX);
+        assert_eq!(snap_speed(1.04), 1.0);
+        assert_eq!(snap_speed(1.05), 1.1);
+    }
+
+    #[test]
+    fn speed_track_maps_endpoints_and_centre() {
+        assert!((snap_speed_track(0.0) - 0.0).abs() < 1e-5);
+        assert!((snap_speed_track(1.0) - 1.0).abs() < 1e-5);
+        assert!((snap_speed_track(0.5) - 0.5).abs() < 1e-5);
+        // 0.76 raw -> snapped 0.8 -> (0.8-0.6)/0.8 = 0.25
+        assert!((snap_speed_track(0.2) - 0.25).abs() < 1e-5);
     }
 }

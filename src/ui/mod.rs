@@ -84,15 +84,8 @@ pub fn cover_or_placeholder(
         let _ = ui;
     } else {
         let s = app.scheme;
-        ui.painter().rect_filled(rect, rounding, s.card_hi);
-        let side = rect.width() * 0.5;
-        let irect = Rect::from_center_size(rect.center(), vec2(side, side));
-        crate::icons::draw(ui.painter(), crate::icons::Icon::Library, irect, alpha_of(s.primary, 0.55));
+        crate::covers::paint_placeholder(ui.painter(), rect, rounding, s.card_hi, s.primary_c, s.np_bg, 0.0);
     }
-}
-
-fn alpha_of(c: Color32, a: f32) -> Color32 {
-    Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), (a * 255.0) as u8)
 }
 
 pub fn _use(_: Align2) {}

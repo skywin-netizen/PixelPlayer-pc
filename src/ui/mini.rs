@@ -45,7 +45,7 @@ impl PixelPlayer {
                 }
             }
         } else {
-            crate::icons::draw(ui.painter(), Icon::Library, Rect::from_center_size(cover_r.center(), vec2(26.0, 26.0)), alpha(s.primary, 0.8));
+            crate::covers::paint_placeholder(ui.painter(), cover_r, 16.0, mix(s.accent_bg, s.primary, 0.18), s.primary_c, s.np_bg, self.spin);
         }
 
         // texts

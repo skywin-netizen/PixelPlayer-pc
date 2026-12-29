@@ -31,6 +31,12 @@ pub struct Settings {
     pub eq_preamp: f32,
     #[serde(default = "default_eq_bands")]
     pub eq_bands: [f32; crate::eq::BAND_COUNT],
+    /// User-saved equalizer presets (settings.eq_preset >= USER_PRESET_BASE points here).
+    #[serde(default)]
+    pub eq_user: Vec<crate::eq::UserPreset>,
+    /// Playback speed factor (0.6..=1.4, snapped to 0.1); pitch follows speed like a sped-up record.
+    #[serde(default = "default_speed")]
+    pub playback_speed: f32,
 }
 
 fn default_volume() -> f32 {
@@ -38,6 +44,9 @@ fn default_volume() -> f32 {
 }
 fn default_true() -> bool {
     true
+}
+fn default_speed() -> f32 {
+    1.0
 }
 fn default_eq_bands() -> [f32; crate::eq::BAND_COUNT] {
     [0.0; crate::eq::BAND_COUNT]
@@ -57,7 +66,91 @@ impl Default for Settings {
             eq_preset: 0,
             eq_preamp: 0.0,
             eq_bands: default_eq_bands(),
+            eq_user: Vec::new(),
+            playback_speed: default_speed(),
         }
+    }
+}
+
+/// Session handoff between app instances: the old process keeps the last playback state on disk
+/// so a freshly launched build can pick playback up exactly where the previous one stopped.
+#[derive(Clone, Serialize, Deserialize, Default)]
+pub struct SessionState {
+    #[serde(default)]
+    pub path: Option<String>,
+    #[serde(default)]
+    pub queue: Vec<String>,
+    #[serde(default)]
+    pub qpos: usize,
+    #[serde(default)]
+    pub shuffle: bool,
+    #[serde(default)]
+    pub repeat: u8,
+}
+
+#[derive(Clone, Serialize, Deserialize, Default)]
+pub struct SessionPos {
+    #[serde(default)]
+    pub path: Option<String>,
+    #[serde(default)]
+    pub position: f64,
+    #[serde(default)]
+    pub playing: bool,
+}
+
+#[derive(Clone)]
+pub struct Session {
+    pub state: SessionState,
+    pub pos: SessionPos,
+}
+
+impl Session {
+    /// Path of the track that was loaded; the position record wins when it is newer/different.
+    pub fn path(&self) -> Option<&str> {
+        self.pos.path.as_deref().or(self.state.path.as_deref())
+    }
+    pub fn position(&self) -> f64 {
+        if self.path() == self.pos.path.as_deref() {
+            self.pos.position.max(0.0)
+        } else {
+            0.0
+        }
+    }
+    pub fn playing(&self) -> bool {
+        self.path() == self.pos.path.as_deref() && self.pos.playing
+    }
+    /// Read state + position files; `None` when neither exists (e.g. an older build that never wrote them).
+    pub fn load() -> Option<Self> {
+        let state = std::fs::read_to_string(session_state_path())
+            .ok()
+            .and_then(|s| serde_json::from_str::<SessionState>(&s).ok());
+        let pos = std::fs::read_to_string(session_pos_path())
+            .ok()
+            .and_then(|s| serde_json::from_str::<SessionPos>(&s).ok());
+        if state.is_none() && pos.is_none() {
+            return None;
+        }
+        Some(Self {
+            state: state.unwrap_or_default(),
+            pos: pos.unwrap_or_default(),
+        })
+    }
+}
+
+pub fn session_state_path() -> PathBuf {
+    data_dir().join("session.json")
+}
+pub fn session_pos_path() -> PathBuf {
+    data_dir().join("session_pos.json")
+}
+
+/// Write-then-rename so a process that reads mid-write never sees a truncated file.
+pub fn write_atomic(path: &std::path::Path, data: &str) {
+    let mut tmp = path.as_os_str().to_owned();
+    tmp.push(".tmp");
+    let tmp = PathBuf::from(tmp);
+    if std::fs::write(&tmp, data).is_ok() {
+        let _ = std::fs::rename(&tmp, path);
     }
 }
 

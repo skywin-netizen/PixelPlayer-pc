@@ -5,7 +5,10 @@ use crate::covers::{blob_texture, BlobShape, CoverLoader, CoverMsg, Thumb};
 use crate::eq::{self, EqParams};
 use crate::library::{probe_song, write_tags, TagEdit};
 use crate::lyrics::{self, LyricsDoc};
-use crate::model::{cache_path, Settings, Song, Library};
+use crate::model::{
+    cache_path, session_pos_path, session_state_path, write_atomic, Library, Session, SessionPos,
+    SessionState, Settings, Song,
+};
 use crate::palette::seed_from_thumb;
 use crate::theme::Scheme;
 use eframe::egui::{self, Context, TextureHandle, TextureOptions};
@@ -94,6 +97,12 @@ pub struct PixelPlayer {
     pub shuffle: bool,
     pub repeat: u8,
     pub volume: f32,
+    pub speed: f32,
+    /// 1 -> 0 fade of the floating speed / volume readouts over 0.5 s after release.
+    pub speed_fade: f32,
+    pub speed_fade_last: f64,
+    pub volume_fade: f32,
+    pub volume_fade_last: f64,
     pub drag_pos: Option<f64>,
     pub fail_streak: u32,
 
@@ -131,13 +140,26 @@ pub struct PixelPlayer {
 
     pub settings_open: bool,
     pub eq_open: bool,
+    /// Inline "save preset" name field inside the equalizer panel.
+    pub eq_save_open: bool,
+    pub eq_save_name: String,
     pub editor: Option<EditorState>,
     pub search_query: String,
     pub search_focus: bool,
     pub toast: Option<Toast>,
     pub logo: Option<TextureHandle>,
+    /// User-supplied speaker glyph, alpha mask tinted per-frame (white RGB, coverage in alpha).
+    pub vol_icon: Option<TextureHandle>,
 
+    /// True for the real app (reads/writes settings + session); false for headless tests.
+    pub persistent: bool,
+    /// A previous instance handed playback over: restore once the library scan finishes.
+    pub pending_session: Option<Session>,
+    pub session_saved_at: Instant,
+    /// Set by the handoff watcher thread when a newer instance asks this one to quit.
+    pub handoff: Arc<AtomicBool>,
     pub frame_time: f64,
+    pub spin: f32,
     pub rng: u64,
     pub last_frame: Instant,
 }
@@ -150,17 +172,36 @@ fn load_logo(ctx: &Context) -> Option<TextureHandle> {
     Some(ctx.load_texture("pp-logo", color, TextureOptions::LINEAR))
 }
 
+/// The reference volume glyph (solid flared speaker + three arcs), cropped to its ink box.
+/// Kept as white RGB + coverage alpha so the UI can tint it with any palette colour.
+fn load_vol_icon(ctx: &Context) -> Option<TextureHandle> {
+    let bytes = include_bytes!("../assets/volume_ref.png");
+    let img = image::load_from_memory(bytes).ok()?.to_rgba8();
+    let (w, h) = (img.width() as usize, img.height() as usize);
+    let color = egui::ColorImage::from_rgba_unmultiplied([w, h], img.as_raw());
+    Some(ctx.load_texture("pp-vol-icon", color, TextureOptions::LINEAR))
+}
+
+/// Paint the reference volume glyph tinted with `tint`, centred on `center`, sized by width `w`
+/// (height follows the source aspect ratio).
+pub fn paint_vol_icon(painter: &egui::Painter, tex: &TextureHandle, center: egui::Pos2, w: f32, tint: egui::Color32) {
+    let aspect = tex.size()[1] as f32 / tex.size()[0] as f32;
+    let rect = egui::Rect::from_center_size(center, egui::vec2(w, w * aspect));
+    let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+    painter.image(egui::TextureId::from(tex.id()), rect, uv, tint);
+}
+
 impl PixelPlayer {
-    pub fn new(cc: &eframe::CreationContext<'_>, cli_folder: Option<PathBuf>) -> Self {
-        Self::create(&cc.egui_ctx, cli_folder, true)
+    pub fn new(cc: &eframe::CreationContext<'_>, cli_folder: Option<PathBuf>, handoff: Arc<AtomicBool>) -> Self {
+        Self::create(&cc.egui_ctx, cli_folder, true, handoff)
     }
 
     #[cfg(test)]
     pub fn headless(ctx: &Context) -> Self {
-        Self::create(ctx, None, false)
+        Self::create(ctx, None, false, Arc::new(AtomicBool::new(false)))
     }
 
-    fn create(ctx: &Context, cli_folder: Option<PathBuf>, persistent: bool) -> Self {
+    fn create(ctx: &Context, cli_folder: Option<PathBuf>, persistent: bool, handoff: Arc<AtomicBool>) -> Self {
         crate::theme::install_fonts(ctx);
         crate::theme::install_style(ctx);
 
@@ -172,9 +213,11 @@ impl PixelPlayer {
             }
         }
         let favorites: HashSet<String> = settings.favorites.iter().cloned().collect();
+        let pending_session = if persistent { Session::load() } else { None };
+        let _ = &pending_session;
         let brand_scheme = Scheme::brand();
         let audio = if persistent {
-            AudioEngine::new(settings.volume).ok()
+            AudioEngine::new(settings.volume, crate::audio::snap_speed(settings.playback_speed)).ok()
         } else {
             None
         };
@@ -233,6 +276,11 @@ impl PixelPlayer {
             shuffle: settings.shuffle,
             repeat: settings.repeat.min(2),
             volume: settings.volume,
+            speed: crate::audio::snap_speed(settings.playback_speed),
+            speed_fade: 0.0,
+            speed_fade_last: 0.0,
+            volume_fade: 0.0,
+            volume_fade_last: 0.0,
             drag_pos: None,
             fail_streak: 0,
             settings,
@@ -263,12 +311,20 @@ impl PixelPlayer {
             sort_rect: None,
             settings_open: false,
             eq_open: false,
+            eq_save_open: false,
+            eq_save_name: String::new(),
             editor: None,
             search_query: String::new(),
             search_focus: false,
             toast: None,
             logo: load_logo(ctx),
+            vol_icon: load_vol_icon(ctx),
+            persistent,
+            pending_session,
+            session_saved_at: Instant::now(),
+            handoff,
             frame_time: 0.0,
+            spin: 0.0,
             rng: seed,
             last_frame: Instant::now(),
         };
@@ -345,8 +401,68 @@ impl PixelPlayer {
                 self.qpos = 0;
             }
         }
+        if let Some(sess) = self.pending_session.take() {
+            self.restore_session(ctx, sess);
+        }
         self.need_cache_save = true;
         self.start_watch(ctx);
+    }
+
+    /// Resume the playback state written by the previous instance (handoff): same track, queue,
+    /// position and pause state, with the saved speed / EQ / volume already in the engine.
+    fn restore_session(&mut self, ctx: &Context, sess: Session) {
+        let Some(track) = sess.path().map(|p| p.to_owned()) else { return };
+        let Some(cur_idx) = self.lib.index_of_path(&track) else { return };
+        let mut queue: Vec<usize> = Vec::new();
+        for p in &sess.state.queue {
+            if let Some(i) = self.lib.index_of_path(p) {
+                if !queue.contains(&i) {
+                    queue.push(i);
+                }
+            }
+        }
+        let qpos = queue.iter().position(|&i| i == cur_idx).unwrap_or_else(|| {
+            queue.push(cur_idx);
+            queue.len() - 1
+        });
+        self.queue = queue;
+        self.qpos = qpos;
+        let pos = sess.position();
+        let was_playing = sess.playing();
+        self.play_index(ctx, cur_idx);
+        if pos > 0.5 {
+            self.seek_to(ctx, pos);
+        }
+        if !was_playing && self.playing {
+            if let Some(e) = &self.audio {
+                e.pause();
+            }
+            self.playing = false;
+            self.position = pos;
+        }
+        self.save_session();
+    }
+
+    /// Persist state + position atomically so a freshly launched build can pick playback up.
+    pub fn save_session(&mut self) {
+        if !self.persistent {
+            return;
+        }
+        let path = self.current_song().map(|s| s.path.clone());
+        let queue: Vec<String> = self
+            .queue
+            .iter()
+            .filter_map(|&i| self.lib.songs.get(i).map(|s| s.path.clone()))
+            .collect();
+        let state = SessionState { path: path.clone(), queue, qpos: self.qpos, shuffle: self.shuffle, repeat: self.repeat };
+        let pos = SessionPos { path, position: self.position, playing: self.playing && self.audio.is_some() };
+        if let Ok(raw) = serde_json::to_string(&state) {
+            write_atomic(&session_state_path(), &raw);
+        }
+        if let Ok(raw) = serde_json::to_string(&pos) {
+            write_atomic(&session_pos_path(), &raw);
+        }
+        self.session_saved_at = Instant::now();
     }
 
     fn stop_watch(&mut self) {
@@ -805,6 +921,7 @@ impl PixelPlayer {
             }
         }
         self.update_scheme_for_current();
+        self.save_session();
     }
 
     pub fn toggle_play(&mut self, ctx: &Context) {
@@ -840,6 +957,7 @@ impl PixelPlayer {
             }
             self.playing = true;
         }
+        self.save_session();
     }
 
     pub fn next_track(&mut self, ctx: &Context, auto: bool) {
@@ -898,6 +1016,7 @@ impl PixelPlayer {
                 self.position = pos;
             }
         }
+        self.save_session();
     }
 
     pub fn seek_delta(&mut self, ctx: &Context, delta: f64) {
@@ -930,6 +1049,7 @@ impl PixelPlayer {
             }
         }
         let _ = ctx;
+        self.save_session();
     }
 
     pub fn cycle_repeat(&mut self, ctx: &Context) {
@@ -937,6 +1057,7 @@ impl PixelPlayer {
         self.settings.repeat = self.repeat;
         self.settings.save();
         let _ = ctx;
+        self.save_session();
     }
 
     pub fn is_favorite(&self, song: &Song) -> bool {
@@ -968,6 +1089,19 @@ impl PixelPlayer {
         self.settings.save();
     }
 
+    /// Set the playback speed (snapped to 0.6..=1.4 in 0.1 steps); takes effect live.
+    pub fn set_speed(&mut self, v: f32) {
+        let v = crate::audio::snap_speed(v);
+        if (v - self.speed).abs() < 1e-4 {
+            return;
+        }
+        self.speed = v;
+        self.settings.playback_speed = v;
+        if let Some(e) = &self.audio {
+            e.set_speed(v);
+        }
+    }
+
     fn poll_audio(&mut self, ctx: &Context) {
         if !self.playing {
             return;
@@ -977,8 +1111,11 @@ impl PixelPlayer {
             return;
         };
         let pos = e.position();
-        self.position = pos;
         let ended = e.finished() || (self.duration > 0.5 && pos >= self.duration + 0.25);
+        self.position = pos;
+        if self.persistent && self.session_saved_at.elapsed().as_millis() >= 700 {
+            self.save_session();
+        }
         if ended {
             if self.fail_streak >= 5 {
                 self.playing = false;
@@ -1084,8 +1221,74 @@ impl PixelPlayer {
         self.settings.save();
     }
 
+    /// Index into `settings.eq_user` when the active preset is a user preset.
+    pub fn eq_active_user(&self) -> Option<usize> {
+        eq::user_preset_index(self.settings.eq_preset).filter(|&i| i < self.settings.eq_user.len())
+    }
+
+    /// Save the current preamp + ten bands as a named user preset and select it.
+    /// Returns the index of the stored preset. An existing preset with the same name is overwritten.
+    pub fn eq_save_user_preset(&mut self, name: &str) -> Option<usize> {
+        let name = name.trim();
+        let name = if name.is_empty() {
+            format!("My preset {}", self.settings.eq_user.len() + 1)
+        } else {
+            name.chars().take(28).collect::<String>()
+        };
+        let preset = eq::UserPreset {
+            name: name.clone(),
+            preamp_db: self.settings.eq_preamp,
+            gains_db: self.settings.eq_bands,
+        };
+        let idx = if let Some(i) = self.settings.eq_user.iter().position(|p| p.name.eq_ignore_ascii_case(&name)) {
+            self.settings.eq_user[i] = preset;
+            i
+        } else {
+            if self.settings.eq_user.len() >= 60 {
+                self.toast("Preset limit reached (60)");
+                return None;
+            }
+            self.settings.eq_user.push(preset);
+            self.settings.eq_user.len() - 1
+        };
+        self.settings.eq_preset = eq::user_preset_code(idx);
+        self.settings.eq_enabled = true;
+        self.push_eq();
+        self.settings.save();
+        self.toast(format!("Preset “{name}” saved"));
+        Some(idx)
+    }
+
+    pub fn eq_apply_user_preset(&mut self, i: usize) {
+        let Some(p) = self.settings.eq_user.get(i).cloned() else { return };
+        self.settings.eq_preset = eq::user_preset_code(i);
+        self.settings.eq_bands = p.gains_db;
+        self.settings.eq_preamp = p.preamp_db;
+        self.settings.eq_enabled = true;
+        self.push_eq();
+        self.settings.save();
+    }
+
+    pub fn eq_delete_user_preset(&mut self, i: usize) {
+        if i >= self.settings.eq_user.len() {
+            return;
+        }
+        let active = self.settings.eq_preset;
+        let was_active = eq::user_preset_index(active) == Some(i);
+        self.settings.eq_user.remove(i);
+        if was_active {
+            self.settings.eq_preset = eq::CUSTOM_PRESET;
+        } else if let Some(a) = eq::user_preset_index(active) {
+            if a > i {
+                self.settings.eq_preset = eq::user_preset_code(a - 1);
+            }
+        }
+        self.settings.save();
+        self.toast("Preset deleted");
+    }
+
     pub fn eq_status_text(&self) -> String {
-        let name = eq::preset_name(self.settings.eq_preset);
+        let name = eq::preset_label(self.settings.eq_preset, &self.settings.eq_user);
         if self.settings.eq_enabled {
             if self.settings.eq_preset == 0 {
                 "On · Flat".to_owned()
@@ -1338,8 +1541,21 @@ impl PixelPlayer {
     }
 
     pub fn update_all(&mut self, ctx: &Context) {
-        self.frame_time = ctx.input(|i| i.time);
+        let now_time = ctx.input(|i| i.time);
+        let dt = (now_time - self.frame_time).clamp(0.0, 0.1) as f32;
+        self.frame_time = now_time;
+        if self.playing {
+            self.spin = (self.spin + dt * 0.8) % std::f32::consts::TAU;
+        }
         self.last_frame = Instant::now();
+        if self.handoff.swap(false, Ordering::SeqCst) {
+            // A freshly launched build asked us to step aside: flush state and close.
+            self.save_session();
+            self.settings.volume = self.volume;
+            self.settings.playback_speed = self.speed;
+            self.settings.save();
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
         self.poll_scan(ctx);
         self.poll_watch(ctx);
         self.poll_covers(ctx);

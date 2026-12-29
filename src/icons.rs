@@ -24,8 +24,10 @@ pub enum Icon {
     Folder,
     Rescan,
     Volume,
+    Speed,
     Close,
     Equalizer,
+    Sliders,
     Check,
     Edit,
 }
@@ -37,6 +39,43 @@ fn pt(r: Rect, x: f32, y: f32) -> Pos2 {
 fn tri(p: &Painter, r: Rect, pts: [(f32, f32); 3], color: Color32) {
     let v: Vec<Pos2> = pts.iter().map(|(x, y)| pt(r, *x, *y)).collect();
     p.add(Shape::convex_polygon(v, color, Stroke::NONE));
+}
+
+/// Filled polygon with rounded corners (quadratic corner arcs sampled per vertex).
+/// Points and radius are in icon units (1.0 = icon width).
+fn rounded_poly(p: &Painter, r: Rect, pts: &[(f32, f32)], radius: f32, color: Color32) {
+    let n = pts.len();
+    let mut out: Vec<Pos2> = Vec::with_capacity(n * 9);
+    for i in 0..n {
+        let prev = pts[(i + n - 1) % n];
+        let cur = pts[i];
+        let next = pts[(i + 1) % n];
+        let (d1x, d1y) = (prev.0 - cur.0, prev.1 - cur.1);
+        let (d2x, d2y) = (next.0 - cur.0, next.1 - cur.1);
+        let l1 = (d1x * d1x + d1y * d1y).sqrt();
+        let l2 = (d2x * d2x + d2y * d2y).sqrt();
+        if l1 < 1e-6 || l2 < 1e-6 {
+            out.push(pt(r, cur.0, cur.1));
+            continue;
+        }
+        let d = radius.min(l1 * 0.5).min(l2 * 0.5);
+        let a = (cur.0 + d1x / l1 * d, cur.1 + d1y / l1 * d);
+        let b = (cur.0 + d2x / l2 * d, cur.1 + d2y / l2 * d);
+        for k in 0..=8 {
+            let t = k as f32 / 8.0;
+            let mt = 1.0 - t;
+            out.push(pt(
+                r,
+                mt * mt * a.0 + 2.0 * mt * t * cur.0 + t * t * b.0,
+                mt * mt * a.1 + 2.0 * mt * t * cur.1 + t * t * b.1,
+            ));
+        }
+    }
+    p.add(Shape::convex_polygon(out, color, Stroke::NONE));
+}
+
+fn with_alpha(c: Color32, a: f32) -> Color32 {
+    Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), (a.clamp(0.0, 1.0) * 255.0).round() as u8)
 }
 
 fn line(p: &Painter, r: Rect, a: (f32, f32), b: (f32, f32), w: f32, color: Color32) {
@@ -68,27 +107,53 @@ fn dot(p: &Painter, r: Rect, x: f32, y: f32, rad: f32, color: Color32) {
     p.circle_filled(pt(r, x, y), rad * r.width(), color);
 }
 
+fn cubic(p0: (f32, f32), p1: (f32, f32), p2: (f32, f32), p3: (f32, f32), n: usize) -> Vec<(f32, f32)> {
+    (1..=n)
+        .map(|i| {
+            let t = i as f32 / n as f32;
+            let mt = 1.0 - t;
+            let b0 = mt * mt * mt;
+            let b1 = 3.0 * mt * mt * t;
+            let b2 = 3.0 * mt * t * t;
+            let b3 = t * t * t;
+            (
+                b0 * p0.0 + b1 * p1.0 + b2 * p2.0 + b3 * p3.0,
+                b0 * p0.1 + b1 * p1.1 + b2 * p2.1 + b3 * p3.1,
+            )
+        })
+        .collect()
+}
+
+/// Round-capped arc as a polyline + endpoint dots (egui's line has butt caps).
+fn arc_round(p: &Painter, r: Rect, cx: f32, cy: f32, rad: f32, a0: f32, a1: f32, w: f32, color: Color32) {
+    arc(p, r, cx, cy, rad, a0, a1, w, color);
+    for a in [a0, a1] {
+        let (x, y) = (a.to_radians().cos(), a.to_radians().sin());
+        dot(p, r, cx + rad * x, cy + rad * y, w * 0.5, color);
+    }
+}
+
 pub fn draw(p: &Painter, icon: Icon, rect: Rect, color: Color32) {
     let s = rect.width();
     let r = rect;
     let w = 0.085; // default stroke weight in icon units
     match icon {
-        Icon::Play => tri(p, r, [(-0.22, -0.32), (0.36, 0.0), (-0.22, 0.32)], color),
+        Icon::Play => rounded_poly(p, r, &[(-0.24, -0.34), (0.38, 0.0), (-0.24, 0.34)], 0.115, color),
         Icon::Pause => {
             for x in [-0.19f32, 0.07] {
                 let rc = Rect::from_min_max(pt(r, x, -0.32), pt(r, x + 0.13, 0.32));
-                p.rect_filled(rc, s * 0.05, color);
+                p.rect_filled(rc, s * 0.065, color);
             }
         }
         Icon::Prev => {
             let bar = Rect::from_min_max(pt(r, -0.40, -0.32), pt(r, -0.27, 0.32));
-            p.rect_filled(bar, s * 0.045, color);
-            tri(p, r, [(0.36, -0.32), (-0.20, 0.0), (0.36, 0.32)], color);
+            p.rect_filled(bar, s * 0.065, color);
+            rounded_poly(p, r, &[(0.39, -0.34), (-0.25, 0.0), (0.39, 0.34)], 0.105, color);
         }
         Icon::Next => {
             let bar = Rect::from_min_max(pt(r, 0.27, -0.32), pt(r, 0.40, 0.32));
-            p.rect_filled(bar, s * 0.045, color);
-            tri(p, r, [(-0.36, -0.32), (0.20, 0.0), (-0.36, 0.32)], color);
+            p.rect_filled(bar, s * 0.065, color);
+            rounded_poly(p, r, &[(-0.39, -0.34), (0.25, 0.0), (-0.39, 0.34)], 0.105, color);
         }
         Icon::Shuffle => {
             poly(p, r, &[(-0.40, -0.25), (-0.20, -0.25), (0.16, 0.25), (0.32, 0.25)], false, w, color);
@@ -225,12 +290,62 @@ pub fn draw(p: &Painter, icon: Icon, rect: Rect, color: Color32) {
             tri(p, r, [tip, p1, p2], color);
         }
         Icon::Volume => {
-            tri(p, r, [(-0.22, -0.09), (-0.06, -0.28), (-0.06, 0.28), ], color);
-            tri(p, r, [(-0.22, 0.09), (-0.06, 0.28), (-0.06, -0.28)], color);
-            let bar = Rect::from_min_max(pt(r, -0.42, -0.09), pt(r, -0.22, 0.09));
-            p.rect_filled(bar, 0.0, color);
-            arc(p, r, -0.02, 0.0, 0.20, -45.0, 45.0, w, color);
-            arc(p, r, -0.02, 0.0, 0.36, -45.0, 45.0, w, color);
+            // Soft flared horn + three round-capped arcs (reference glyph).
+            // Natural units: ink spans x -0.5..0.39, y -0.38..0.38; remapped so the ink box is centred and 1.0 wide.
+            let k = 1.1236f32;
+            let ox = 0.055f32;
+            let q = |x: f32, y: f32| pt(r, (x + ox) * k, y * k);
+            let qx = |x: f32| pt(r, (x + ox) * k, 0.0).x;
+            let qy = |y: f32| pt(r, 0.0, y * k).y;
+            // back block
+            p.rect_filled(
+                Rect::from_min_max(q(-0.50, -0.17), q(-0.285, 0.17)),
+                s * 0.062,
+                color,
+            );
+            // horn silhouette (clockwise from the top shoulder)
+            let mut outline: Vec<Pos2> = Vec::with_capacity(64);
+            for (x, y) in cubic((-0.335, -0.172), (-0.24, -0.172), (-0.185, -0.19), (-0.135, -0.255), 8) {
+                outline.push(q(x, y));
+            }
+            for (x, y) in cubic((-0.135, -0.255), (-0.105, -0.30), (-0.085, -0.345), (-0.065, -0.38), 8) {
+                outline.push(q(x, y));
+            }
+            for i in 0..=8 {
+                let a = (-90.0 + 90.0 * i as f32 / 8.0).to_radians();
+                outline.push(q(-0.065 + 0.085 * a.cos(), -0.295 + 0.085 * a.sin()));
+            }
+            outline.push(q(0.020, 0.295));
+            for i in 0..=8 {
+                let a = (90.0 * i as f32 / 8.0).to_radians();
+                outline.push(q(-0.065 + 0.085 * a.cos(), 0.295 + 0.085 * a.sin()));
+            }
+            for (x, y) in cubic((-0.065, 0.38), (-0.085, 0.345), (-0.105, 0.30), (-0.135, 0.255), 8) {
+                outline.push(q(x, y));
+            }
+            for (x, y) in cubic((-0.135, 0.255), (-0.185, 0.19), (-0.24, 0.172), (-0.335, 0.172), 8) {
+                outline.push(q(x, y));
+            }
+            p.add(Shape::convex_polygon(outline, color, Stroke::NONE));
+            // seam between block and shoulder
+            p.rect_filled(
+                Rect::from_min_max(pos2(qx(-0.335), qy(-0.172)), pos2(qx(-0.28), qy(0.172))),
+                0.0,
+                color,
+            );
+            // three arcs centred at the horn mouth
+            let acx = (0.025 + ox) * k;
+            let aw = 0.105f32;
+            for (r_u, half) in [(0.185f32, 58.0f32), (0.275, 50.0), (0.365, 44.0)] {
+                arc_round(p, r, acx, 0.0, r_u * k, -half, half, aw, color);
+            }
+        }
+        Icon::Speed => {
+            // speedometer: dome arc, needle up-right, hub dot
+            arc_round(p, r, 0.0, 0.26, 0.58, 200.0, 340.0, 0.095, color);
+            let a = 58f32.to_radians();
+            line(p, r, (0.0, 0.26), (0.36 * a.cos(), 0.26 - 0.36 * a.sin()), 0.095, color);
+            dot(p, r, 0.0, 0.26, 0.068, color);
         }
         Icon::Close => {
             line(p, r, (-0.26, -0.26), (0.26, 0.26), 0.10, color);
@@ -240,6 +355,15 @@ pub fn draw(p: &Painter, icon: Icon, rect: Rect, color: Color32) {
             for (x, h) in [(-0.22f32, 0.30f32), (0.0, 0.64), (0.22, 0.44)] {
                 let rc = Rect::from_min_max(pt(r, x - 0.07, -h / 2.0), pt(r, x + 0.07, h / 2.0));
                 p.rect_filled(rc, s * 0.05, color);
+            }
+        }
+        Icon::Sliders => {
+            // three vertical faders with round knobs (equalizer / mixer glyph)
+            for (i, ky) in [0.19f32, -0.204, 0.034].iter().enumerate() {
+                let x = (i as f32 - 1.0) * 0.30;
+                let track = Rect::from_min_max(pt(r, x - 0.0425, -0.34), pt(r, x + 0.0425, 0.34));
+                p.rect_filled(track, s * 0.0425, with_alpha(color, 0.45));
+                p.circle_filled(pt(r, x, *ky), s * 0.115, color);
             }
         }
         Icon::Check => {

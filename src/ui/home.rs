@@ -61,7 +61,7 @@ impl PixelPlayer {
         let cy = y + 36.0;
         if !has_folder {
             let r = Rect::from_min_size(pos2(hero.left(), y), vec2(268.0, 60.0));
-            if pill_btn(ui, r, "Choose music folder", font_semi(17.0), s.primary, mix(s.primary, WHITE, 0.18), s.on_primary, 30.0, Some((Icon::Folder, 0.42)), "home-choose").clicked() {
+            if pill_btn(ui, r, "Choose music folder", 17.0, s.primary, mix(s.primary, WHITE, 0.18), s.on_primary, 30.0, Some((Icon::Folder, 0.42)), "home-choose").clicked() {
                 let ctx = ui.ctx().clone();
                 self.pick_folder(&ctx);
             }
@@ -74,22 +74,35 @@ impl PixelPlayer {
                 }
             } else {
                 let r1 = Rect::from_min_size(pos2(hero.left(), y), vec2(230.0, 56.0));
-                if pill_btn(ui, r1, "Choose another folder", font_semi(16.0), s.primary, mix(s.primary, WHITE, 0.18), s.on_primary, 28.0, Some((Icon::Folder, 0.42)), "home-choose2").clicked() {
+                if pill_btn(ui, r1, "Choose another folder", 16.0, s.primary, mix(s.primary, WHITE, 0.18), s.on_primary, 28.0, Some((Icon::Folder, 0.42)), "home-choose2").clicked() {
                     let ctx = ui.ctx().clone();
                     self.pick_folder(&ctx);
                 }
                 let r2 = Rect::from_min_size(pos2(hero.left() + 246.0, y), vec2(130.0, 56.0));
-                if pill_btn(ui, r2, "Rescan", font_semi(16.0), s.card_hi, mix(s.card_hi, s.primary, 0.18), s.text, 28.0, Some((Icon::Rescan, 0.42)), "home-rescan").clicked() {
+                if pill_btn(ui, r2, "Rescan", 16.0, s.card_hi, mix(s.card_hi, s.primary, 0.18), s.text, 28.0, Some((Icon::Rescan, 0.42)), "home-rescan").clicked() {
                     let ctx = ui.ctx().clone();
                     self.start_scan(&ctx);
                 }
             }
         } else {
-            // Play-all circle + big shuffling FAB
+            // Play/pause circle (same toggle as the mini-player) + big shuffling FAB
             let play_rect = Rect::from_center_size(pos2(hero.left() + 38.0, cy), vec2(76.0, 76.0));
-            if icon_btn(ui, play_rect, Icon::Play, s.card_hi, mix(s.card_hi, s.primary, 0.22), s.primary, 38.0, 0.48, "home-play").clicked() {
+            let playing_home = self.playing;
+            if icon_btn(
+                ui,
+                play_rect,
+                if playing_home { Icon::Pause } else { Icon::Play },
+                s.card_hi,
+                mix(s.card_hi, s.primary, 0.22),
+                s.primary,
+                38.0,
+                0.48,
+                "home-play",
+            )
+            .clicked()
+            {
                 let ctx = ui.ctx().clone();
-                self.play_all(&ctx, false);
+                self.toggle_play(&ctx);
             }
             let fab = Rect::from_center_size(pos2(hero.left() + 168.0, cy), vec2(112.0, 112.0));
             soft_shadow(ui.painter(), fab, 56.0, 26.0, 0.35, 12.0);
@@ -105,7 +118,6 @@ impl PixelPlayer {
                     self.play_all(&ctx, true);
                 }
             }
-            text(ui.painter(), pos2(fab.left() + 4.0, fab.bottom() + 12.0), Align2::LEFT_TOP, "Shuffle all", font_semi(14.0), s.text_dim);
         }
 
         // ── stage: collage ──

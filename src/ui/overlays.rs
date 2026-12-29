@@ -254,17 +254,17 @@ fn draw_settings(app: &mut PixelPlayer, ctx: &Context) {
 
             let has_folder = app.settings.music_folder.is_some();
             let b1 = Rect::from_min_size(pos2(x, y), vec2(176.0, 46.0));
-            if pill_btn(ui, b1, "Change folder", font_semi(15.0), s.primary, mix(s.primary, WHITE, 0.15), s.on_primary, 23.0, Some((Icon::Folder, 0.42)), "set-change").clicked() {
+            if pill_btn(ui, b1, "Change folder", 15.0, s.primary, mix(s.primary, WHITE, 0.15), s.on_primary, 23.0, Some((Icon::Folder, 0.42)), "set-change").clicked() {
                 acts.push(Act::ChangeFolder);
             }
             let b2 = Rect::from_min_size(pos2(b1.right() + 10.0, y), vec2(122.0, 46.0));
             let rescan_fg = if has_folder { s.text } else { alpha(s.text_dim, 0.45) };
-            if pill_btn(ui, b2, "Rescan", font_semi(15.0), s.card_hi, mix(s.card_hi, s.primary, 0.16), rescan_fg, 23.0, Some((Icon::Rescan, 0.42)), "set-rescan").clicked() && has_folder {
+            if pill_btn(ui, b2, "Rescan", 15.0, s.card_hi, mix(s.card_hi, s.primary, 0.16), rescan_fg, 23.0, Some((Icon::Rescan, 0.42)), "set-rescan").clicked() && has_folder {
                 acts.push(Act::Rescan);
             }
             let b3 = Rect::from_min_size(pos2(b2.right() + 10.0, y), vec2(148.0, 46.0));
             let open_fg = if has_folder { s.text } else { alpha(s.text_dim, 0.45) };
-            if pill_btn(ui, b3, "Open folder", font_semi(15.0), s.card_hi, mix(s.card_hi, s.primary, 0.16), open_fg, 23.0, Some((Icon::Folder, 0.42)), "set-open").clicked() && has_folder {
+            if pill_btn(ui, b3, "Open folder", 15.0, s.card_hi, mix(s.card_hi, s.primary, 0.16), open_fg, 23.0, Some((Icon::Folder, 0.42)), "set-open").clicked() && has_folder {
                 acts.push(Act::OpenFolder);
             }
             y += 46.0 + 16.0;
@@ -284,7 +284,11 @@ fn draw_settings(app: &mut PixelPlayer, ctx: &Context) {
             y += 26.0;
             let vol_lbl = format!("{}%", (app.volume * 100.0).round() as i32);
             text(ui.painter(), pos2(r, y + 3.0), Align2::RIGHT_TOP, &vol_lbl, font_semi(15.0), s.text);
-            crate::icons::draw(ui.painter(), Icon::Volume, Rect::from_center_size(pos2(x + 10.0, y + 14.0), vec2(20.0, 20.0)), s.text_dim);
+            if let Some(tex) = &app.vol_icon {
+                crate::app::paint_vol_icon(ui.painter(), tex, pos2(x + 10.0, y + 14.0), 21.5, s.text_dim);
+            } else {
+                crate::icons::draw(ui.painter(), Icon::Volume, Rect::from_center_size(pos2(x + 10.0, y + 14.0), vec2(20.0, 20.0)), s.text_dim);
+            }
             let vol_rect = Rect::from_min_size(pos2(x + 34.0, y + 3.0), vec2(w - 34.0 - 16.0, 22.0));
             if let Some(v) = slider(ui, vol_rect, app.volume, s.primary, alpha(s.text_dim, 0.35), "set-vol") {
                 app.set_volume(v);
@@ -302,7 +306,7 @@ fn draw_settings(app: &mut PixelPlayer, ctx: &Context) {
             text(ui.painter(), pos2(x, y + 19.0), Align2::LEFT_CENTER, "EQUALIZER", font_semi(12.5), alpha(s.primary, 0.95));
             let eq_status = app.eq_status_text();
             fitted(ui, ui.painter(), pos2(x + 104.0, y + 19.0), Align2::LEFT_CENTER, (eq_btn.left() - 12.0) - (x + 104.0).max(0.0), &eq_status, font_regular(13.5), s.text_dim);
-            if pill_btn(ui, eq_btn, "Open equalizer", font_semi(14.0), s.card_hi, mix(s.card_hi, s.primary, 0.16), s.text, 19.0, Some((Icon::Equalizer, 0.42)), "set-eq").clicked() {
+            if pill_btn(ui, eq_btn, "Open equalizer", 14.0, s.card_hi, mix(s.card_hi, s.primary, 0.16), s.text, 19.0, Some((Icon::Equalizer, 0.42)), "set-eq").clicked() {
                 acts.push(Act::OpenEq);
             }
             y += 38.0 + 14.0;
@@ -329,7 +333,7 @@ fn draw_settings(app: &mut PixelPlayer, ctx: &Context) {
                 alpha(s.text_dim, 0.8),
             );
             let done_r = Rect::from_min_size(pos2(r - 104.0, fy - 20.0), vec2(104.0, 40.0));
-            if pill_btn(ui, done_r, "Done", font_semi(15.0), s.primary, mix(s.primary, WHITE, 0.15), s.on_primary, 20.0, None, "set-done").clicked() {
+            if pill_btn(ui, done_r, "Done", 15.0, s.primary, mix(s.primary, WHITE, 0.15), s.on_primary, 20.0, None, "set-done").clicked() {
                 acts.push(Act::Close);
             }
         });
@@ -380,11 +384,16 @@ fn draw_equalizer(app: &mut PixelPlayer, ctx: &Context) {
         Toggle,
         Preset(usize),
         Reset,
+        SaveOpen,
+        SaveCancel,
+        SaveConfirm,
+        ApplyUser(usize),
+        DeleteUser(usize),
     }
     let s = app.scheme;
     let screen = ctx.screen_rect();
     let cw = 760.0f32.min(screen.width() - 40.0);
-    let ch = 476.0f32.min(screen.height() - 32.0);
+    let ch = 528.0f32.min(screen.height() - 28.0);
     let mut acts: Vec<EqAct> = Vec::new();
     egui::Area::new(Id::new("pp-equalizer"))
         .order(egui::Order::Foreground)
@@ -414,7 +423,7 @@ fn draw_equalizer(app: &mut PixelPlayer, ctx: &Context) {
             } else {
                 (s.card_hi, mix(s.card_hi, s.primary, 0.18), s.text_dim, "Off")
             };
-            if pill_btn(ui, toggle_r, tlabel, font_semi(14.0), tbg, thov, tfg, 19.0, None, "eq-toggle").clicked() {
+            if pill_btn(ui, toggle_r, tlabel, 14.0, tbg, thov, tfg, 19.0, None, "eq-toggle").clicked() {
                 acts.push(EqAct::Toggle);
             }
             let close_r = Rect::from_center_size(pos2(toggle_r.left() - 28.0, y + 18.0), vec2(38.0, 38.0));
@@ -423,13 +432,13 @@ fn draw_equalizer(app: &mut PixelPlayer, ctx: &Context) {
             }
             y += 52.0;
 
-            // ── presets ──
+            // ── built-in presets ──
             text(ui.painter(), pos2(x, y), Align2::LEFT_TOP, "PRESETS", font_semi(12.5), alpha(s.primary, 0.95));
             y += 22.0;
             let mut cx = x;
             let mut chips_y = y;
             for (i, p) in crate::eq::PRESETS.iter().enumerate() {
-                let tw = measure(ui, p.name, font_semi(13.5)).x;
+                let tw = measure(ui, p.name, font_bold(13.5)).x;
                 let chip_w = tw + 26.0;
                 if cx + chip_w > r && cx > x {
                     cx = x;
@@ -440,17 +449,75 @@ fn draw_equalizer(app: &mut PixelPlayer, ctx: &Context) {
                 let bg = if active { s.primary_c } else { s.card_hi };
                 let hov = if active { mix(s.primary_c, s.primary, 0.16) } else { mix(s.card_hi, s.primary, 0.16) };
                 let fg = if active { s.on_primary_c } else { s.text_dim };
-                if pill_btn(ui, chip, p.name, font_semi(13.5), bg, hov, fg, 16.0, None, ("eq-preset", i)).clicked() {
+                if pill_btn(ui, chip, p.name, 13.5, bg, hov, fg, 16.0, None, ("eq-preset", i)).clicked() {
                     acts.push(EqAct::Preset(i));
                 }
                 cx += chip_w + 8.0;
             }
-            y = chips_y + 32.0 + 14.0;
+            y = chips_y + 32.0 + 12.0;
+
+            // ── user presets: label row with Save preset (and Delete when a user preset is active) ──
+            text(ui.painter(), pos2(x, y), Align2::LEFT_TOP, "MY PRESETS", font_semi(12.5), alpha(s.primary, 0.95));
+            let save_r = Rect::from_min_size(pos2(r - 132.0, y - 6.0), vec2(132.0, 30.0));
+            if pill_btn(ui, save_r, "Save preset", 13.5, s.card_hi, mix(s.card_hi, s.primary, 0.16), s.text, 15.0, None, "eq-save-open").clicked() {
+                acts.push(EqAct::SaveOpen);
+            }
+            if let Some(ui_idx) = app.eq_active_user() {
+                let del_r = Rect::from_min_size(pos2(save_r.left() - 8.0 - 88.0, y - 6.0), vec2(88.0, 30.0));
+                if pill_btn(ui, del_r, "Delete", 13.5, s.card_hi, mix(s.card_hi, s.primary, 0.16), s.text_dim, 15.0, None, "eq-user-delete").clicked() {
+                    acts.push(EqAct::DeleteUser(ui_idx));
+                }
+            }
+            y += 26.0;
+            if app.eq_save_open {
+                // inline name field: [name .......] [Cancel] [Save]
+                let save_b = Rect::from_min_size(pos2(r - 84.0, y + 2.0), vec2(84.0, 36.0));
+                let cancel_b = Rect::from_min_size(pos2(save_b.left() - 8.0 - 78.0, y + 2.0), vec2(78.0, 36.0));
+                let field = Rect::from_min_size(pos2(x, y), vec2((cancel_b.left() - 10.0 - x).max(120.0), 40.0));
+                edit_field(ui, field, &mut app.eq_save_name, "Preset name", &s, "eq-save-name");
+                if pill_btn(ui, cancel_b, "Cancel", 13.5, s.card_hi, mix(s.card_hi, s.primary, 0.16), s.text_dim, 15.0, None, "eq-save-cancel").clicked() {
+                    acts.push(EqAct::SaveCancel);
+                }
+                if pill_btn(ui, save_b, "Save", 13.5, s.primary, mix(s.primary, WHITE, 0.15), s.on_primary, 15.0, None, "eq-save-confirm").clicked()
+                    || ui.input(|i| i.key_pressed(egui::Key::Enter))
+                {
+                    acts.push(EqAct::SaveConfirm);
+                }
+                y += 40.0 + 10.0;
+            } else if app.settings.eq_user.is_empty() {
+                text(ui.painter(), pos2(x, y + 14.0), Align2::LEFT_CENTER, "No saved presets yet — shape the bands and press Save preset.", font_regular(12.5), alpha(s.text_dim, 0.75));
+                y += 28.0;
+            } else {
+                let user = app.settings.eq_user.clone();
+                let mut ucx = x;
+                let mut uy = y;
+                for (i, p) in user.iter().enumerate() {
+                    let tw = measure(ui, &p.name, font_bold(13.5)).x;
+                    let chip_w = tw + 26.0;
+                    if ucx + chip_w > r && ucx > x {
+                        ucx = x;
+                        uy += 38.0;
+                    }
+                    let chip = Rect::from_min_size(pos2(ucx, uy), vec2(chip_w, 32.0));
+                    let active = app.settings.eq_preset == crate::eq::user_preset_code(i);
+                    let bg = if active { s.primary_c } else { mix(s.card_hi, s.primary, 0.06) };
+                    let hov = if active { mix(s.primary_c, s.primary, 0.16) } else { mix(s.card_hi, s.primary, 0.18) };
+                    let fg = if active { s.on_primary_c } else { s.text };
+                    if pill_btn(ui, chip, &p.name, 13.5, bg, hov, fg, 16.0, None, ("eq-user-preset", i)).clicked() {
+                        acts.push(EqAct::ApplyUser(i));
+                    }
+                    if !active {
+                        ui.painter().rect_stroke(chip, 16.0, Stroke::new(1.0_f32, alpha(s.primary, 0.28)));
+                    }
+                    ucx += chip_w + 8.0;
+                }
+                y = uy + 32.0 + 10.0;
+            }
 
             // ── preamp + reset anchored to the bottom ──
             let preamp_y = card.bottom() - 22.0 - 38.0;
             let reset_r = Rect::from_min_size(pos2(r - 104.0, preamp_y), vec2(104.0, 38.0));
-            if pill_btn(ui, reset_r, "Reset", font_semi(14.0), s.card_hi, mix(s.card_hi, s.primary, 0.16), s.text_dim, 19.0, None, "eq-reset").clicked() {
+            if pill_btn(ui, reset_r, "Reset", 14.0, s.card_hi, mix(s.card_hi, s.primary, 0.16), s.text_dim, 19.0, None, "eq-reset").clicked() {
                 acts.push(EqAct::Reset);
             }
             // ── ten band faders between presets and preamp ──
@@ -503,8 +570,36 @@ fn draw_equalizer(app: &mut PixelPlayer, ctx: &Context) {
         match a {
             EqAct::Close => app.eq_open = false,
             EqAct::Toggle => app.toggle_eq_enabled(),
-            EqAct::Preset(i) => app.eq_set_preset(i),
-            EqAct::Reset => app.eq_set_preset(0),
+            EqAct::Preset(i) => {
+                app.eq_set_preset(i);
+                app.eq_save_open = false;
+            }
+            EqAct::Reset => {
+                app.eq_set_preset(0);
+                app.eq_save_open = false;
+            }
+            EqAct::SaveOpen => {
+                app.eq_save_open = true;
+                app.eq_save_name = app.eq_active_user().and_then(|i| app.settings.eq_user.get(i).map(|p| p.name.clone())).unwrap_or_default();
+            }
+            EqAct::SaveCancel => {
+                app.eq_save_open = false;
+                app.eq_save_name.clear();
+            }
+            EqAct::SaveConfirm => {
+                let name = app.eq_save_name.clone();
+                app.eq_save_user_preset(&name);
+                app.eq_save_open = false;
+                app.eq_save_name.clear();
+            }
+            EqAct::ApplyUser(i) => {
+                app.eq_apply_user_preset(i);
+                app.eq_save_open = false;
+            }
+            EqAct::DeleteUser(i) => {
+                app.eq_delete_user_preset(i);
+                app.eq_save_open = false;
+            }
         }
     }
 }
@@ -625,10 +720,10 @@ fn draw_editor(app: &mut PixelPlayer, ctx: &Context) {
                 let hint_txt = "Written into the audio file · Enter saves";
                 fitted(ui, ui.painter(), pos2(x, fy + 21.0), Align2::LEFT_CENTER, (cancel_r.left() - 12.0 - x).max(20.0), hint_txt, font_regular(12.5), alpha(s.text_dim, 0.75));
             }
-            if pill_btn(ui, cancel_r, "Cancel", font_semi(14.5), s.card_hi, mix(s.card_hi, s.primary, 0.16), s.text, 21.0, None, "edit-cancel").clicked() {
+            if pill_btn(ui, cancel_r, "Cancel", 14.5, s.card_hi, mix(s.card_hi, s.primary, 0.16), s.text, 21.0, None, "edit-cancel").clicked() {
                 close = true;
             }
-            if pill_btn(ui, save_r, "Save", font_semi(14.5), s.primary, mix(s.primary, WHITE, 0.15), s.on_primary, 21.0, None, "edit-save").clicked() {
+            if pill_btn(ui, save_r, "Save", 14.5, s.primary, mix(s.primary, WHITE, 0.15), s.on_primary, 21.0, None, "edit-save").clicked() {
                 save = true;
             }
             if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
