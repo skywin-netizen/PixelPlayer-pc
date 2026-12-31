@@ -176,7 +176,7 @@ mod imp {
         body: Option<&[u8]>,
     ) -> Result<Raw, String> {
         let (https, host, port, path) = split_url(url)?;
-        let agent = wide("PixelPlayer/0.1.7");
+        let agent = wide("PixelPlayer/0.1.8");
         let session = unsafe {
             WinHttpOpen(
                 agent.as_ptr(),

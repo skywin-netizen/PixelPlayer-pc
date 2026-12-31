@@ -198,13 +198,17 @@ pub struct WaveOut {
 }
 
 /// The PixelPlayer wavy progress bar. Elapsed part is a living wave, remaining part a thin line.
+/// `phase` advances only while playback runs, so a paused bar freezes in place and resumes from
+/// the same wave position. `thick` is the elapsed-wave stroke width (rounded caps on both ends).
 pub fn wave_progress(
     ui: &mut Ui,
     rect: Rect,
     frac: f32,
     active: Color32,
     track: Color32,
-    animate: bool,
+    phase: f32,
+    thick: f32,
+    knob: f32,
     salt: impl Hash,
 ) -> WaveOut {
     let resp = ui.interact(rect, ui.id().with(salt), Sense::click_and_drag());
@@ -219,34 +223,40 @@ pub fn wave_progress(
     let left = rect.left();
     let right = rect.right();
     let x_end = left + rect.width() * frac;
+    let thick = thick.max(3.0);
+    let track_thick = (thick * 0.55).clamp(3.0, 4.5);
 
-    // remaining
-    let track_start = (x_end + 10.0).min(right - 6.0);
-    p.line_segment([pos2(track_start, cy), pos2(right - 4.0, cy)], Stroke::new(3.0, track));
-    p.circle_filled(pos2(right - 3.0, cy), 2.4, track);
+    // remaining: one pill-shaped bar (rounded caps built into the rect) instead of a butt-ended
+    // line plus a separate dot at the end, which read as a circle overlapping the line.
+    let track_h = 3.0f32.max(track_thick * 0.7);
+    let track_start = x_end.min(right - track_h);
+    let track_rect = Rect::from_min_max(pos2(track_start, cy - track_h * 0.5), pos2(right, cy + track_h * 0.5));
+    p.rect_filled(track_rect, track_h * 0.5, track);
 
     // elapsed wave
     if x_end > left + 1.0 {
-        let t = if animate { ui.input(|i| i.time) as f32 } else { 0.0 };
-        let amp = (rect.height() * 0.17).clamp(4.0, 8.0);
+        let t = phase;
+        let amp = ((rect.height() * 0.17).clamp(4.0, 8.0) + (thick - 5.5) * 0.45).clamp(3.0, 9.0);
         let lambda = 34.0f32;
         let mut pts: Vec<Pos2> = Vec::new();
         let mut x = left;
         while x < x_end {
             let ramp = ((x - left) / 14.0).clamp(0.0, 1.0);
-            let y = cy + ((x - left) / lambda * TAU + t * 2.0).sin() * amp * ramp;
+            let y = cy + ((x - left) / lambda * TAU + t).sin() * amp * ramp;
             pts.push(pos2(x, y));
             x += 2.0;
         }
         let ramp = ((x_end - left) / 14.0).clamp(0.0, 1.0);
-        pts.push(pos2(x_end, cy + ((x_end - left) / lambda * TAU + t * 2.0).sin() * amp * ramp));
+        pts.push(pos2(x_end, cy + ((x_end - left) / lambda * TAU + t).sin() * amp * ramp));
         if pts.len() >= 2 {
-            p.add(Shape::line(pts, Stroke::new(5.5, active)));
+            // Round cap at the left end (stroke lines have butt ends); the right end sits under the knob.
+            p.circle_filled(pos2(left, cy), thick * 0.5, active);
+            p.add(Shape::line(pts, Stroke::new(thick, active)));
         }
     }
     // knob
     let hover = hover_t(ui, &resp);
-    p.circle_filled(pos2(x_end, cy), 9.0 + hover * 1.5, active);
+    p.circle_filled(pos2(x_end, cy), knob + hover * 1.8, active);
     if resp.hovered() || drag.is_some() {
         ui.ctx().set_cursor_icon(eframe::egui::CursorIcon::PointingHand);
     }

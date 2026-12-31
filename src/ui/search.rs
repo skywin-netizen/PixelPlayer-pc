@@ -15,6 +15,14 @@ const TILE_GAP: f32 = 12.0;
 impl PixelPlayer {
     pub fn draw_search(&mut self, ui: &mut Ui, rect: Rect) {
         let s = self.scheme;
+        // Album / playlist / artist detail opened from Search stays on Search: the panel replaces
+        // the results in place and its Back button returns to them.
+        if self.open_cloud_playlist.is_some() {
+            let title_rect = text(ui.painter(), rect.left_top(), Align2::LEFT_TOP, "Search", font_black(50.0), s.primary);
+            let y = title_rect.bottom() + 14.0;
+            self.draw_cloud_playlist_detail(ui, rect, y);
+            return;
+        }
         let title_rect = text(ui.painter(), rect.left_top(), Align2::LEFT_TOP, "Search", font_black(50.0), s.primary);
         let y = title_rect.bottom() + 12.0;
 
@@ -94,15 +102,9 @@ impl PixelPlayer {
             let favs: Vec<usize> = (0..self.lib.songs.len())
                 .filter(|&i| !self.lib.songs[i].cloud && self.favorites.contains(&self.lib.songs[i].path))
                 .collect();
-            // The "Favorites" heading only makes sense next to a connected cloud account; local-only
-            // users just see their favourites and the hint.
-            let rows = if cloud_provider.is_some() {
-                let label = format!("Favorites · {}", favs.len());
-                text(ui.painter(), pos2(list.left() + 4.0, list.top()), Align2::LEFT_TOP, &label, font_semi(18.0), s.text);
-                Rect::from_min_max(pos2(list.left(), list.top() + 34.0), list.max)
-            } else {
-                list
-            };
+            // No "Favorites" heading (even when a cloud account is linked): favourites and the hint
+            // sit directly under the search field.
+            let rows = list;
             if favs.is_empty() {
                 let c = list.center() - vec2(0.0, 30.0);
                 let ring = Rect::from_center_size(c - vec2(0.0, 30.0), vec2(84.0, 84.0));

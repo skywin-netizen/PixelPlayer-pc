@@ -159,7 +159,7 @@ impl PixelPlayer {
         let cur = self.drag_pos.unwrap_or(self.position);
         let frac = (cur / dur).clamp(0.0, 1.0) as f32;
         let wave_rect = Rect::from_min_size(pos2(col.left(), wave_y), vec2(col.width(), wave_h));
-        let wout = wave_progress(ui, wave_rect, frac, s.primary, alpha(s.text_dim, 0.38), self.playing, "np-wave");
+        let wout = wave_progress(ui, wave_rect, frac, s.primary, alpha(s.text_dim, 0.38), self.wave_phase, 5.5, 11.25, "np-wave");
         if let Some(d) = wout.drag {
             self.drag_pos = Some(d as f64 * dur);
         }

@@ -472,6 +472,8 @@ pub struct PixelPlayer {
     pub reset_confirm: bool,
     pub frame_time: f64,
     pub spin: f32,
+    /// Wave phase (radians) of the wavy seek bars; advances only while playing so pause freezes it.
+    pub wave_phase: f32,
     pub rng: u64,
     pub last_frame: Instant,
 }
@@ -716,6 +718,7 @@ impl PixelPlayer {
             reset_confirm: false,
             frame_time: 0.0,
             spin: 0.0,
+            wave_phase: 0.0,
             rng: seed,
             last_frame: Instant::now(),
         };
@@ -1048,6 +1051,12 @@ impl PixelPlayer {
         self.artist_open = None;
         self.sort_menu = false;
         self.menu = None;
+        // Opened from Search: stay on Search and show the detail there. Nothing is saved or liked
+        // by merely opening an album / playlist, so it must not jump into Saves.
+        if self.page == Page::Search {
+            self.open_cloud_playlist(ctx, provider, playlist, false);
+            return;
+        }
         if provider == Provider::SoundCloud && self.saves_active() {
             self.page = Page::Library;
             self.saves_tab = if playlist.is_album { SavesTab::Albums } else { SavesTab::Playlists };
@@ -3306,6 +3315,7 @@ impl PixelPlayer {
         self.frame_time = now_time;
         if self.playing {
             self.spin = (self.spin + dt * 0.8) % std::f32::consts::TAU;
+            self.wave_phase = (self.wave_phase + dt * 2.0) % (std::f32::consts::TAU * 256.0);
         }
         self.last_frame = Instant::now();
         if self.handoff.swap(false, Ordering::SeqCst) {

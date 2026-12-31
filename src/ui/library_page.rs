@@ -466,11 +466,8 @@ impl PixelPlayer {
         if resp.clicked() && !follow_clicked {
             let ctx = ui.ctx().clone();
             if can_sync {
+                // The detail opens in place: Search shows it on the Search page, Saves on Saves.
                 self.open_cloud_artist(&ctx, u.clone());
-                if self.page == crate::app::Page::Search {
-                    self.page = crate::app::Page::Library;
-                    self.saves_tab = crate::app::SavesTab::Following;
-                }
             }
         }
         if resp.hovered() && !ui.rect_contains_pointer(btn) {
@@ -675,7 +672,7 @@ impl PixelPlayer {
         }
     }
 
-    fn draw_cloud_playlist_detail(&mut self, ui: &mut Ui, rect: Rect, y: f32) {
+    pub fn draw_cloud_playlist_detail(&mut self, ui: &mut Ui, rect: Rect, y: f32) {
         let s = self.scheme;
         let Some(open) = self.open_cloud_playlist.clone() else { return };
         let back = Rect::from_min_size(pos2(rect.left(), y), vec2(46.0, 46.0));
@@ -684,7 +681,13 @@ impl PixelPlayer {
             self.open_cloud_rx = None;
             self.cloud_autoplay = false;
         }
-        let crumb = if self.saves_active() { "Saves" } else { "Cloud" };
+        let crumb = if self.page == crate::app::Page::Search {
+            "Search"
+        } else if self.saves_active() {
+            "Saves"
+        } else {
+            "Cloud"
+        };
         text(ui.painter(), pos2(back.right() + 14.0, back.center().y), Align2::LEFT_CENTER, &format!("{crumb} · {}", open.provider.label()), font_semi(17.0), s.text_dim);
 
         let panel = Rect::from_min_max(pos2(rect.left(), y + 46.0 + 12.0), rect.max);

@@ -48,7 +48,11 @@ fn draw_tab_page(
         Page::Library => app.draw_library(&mut child, shifted),
         _ => {}
     }
-    app.page = saved;
+    // A widget inside the page may have navigated (Search tile -> Library). Only restore the
+    // saved page when the draw did not change it, otherwise the navigation would be undone.
+    if app.page == page {
+        app.page = saved;
+    }
 }
 
 pub fn draw(app: &mut PixelPlayer, ctx: &Context) {
@@ -89,9 +93,10 @@ pub fn draw(app: &mut PixelPlayer, ctx: &Context) {
             let topbar = Rect::from_min_max(pos2(pad, 16.0), pos2(w - pad, 74.0));
             let show_mini = chrome && app.now.is_some();
             let mini_w = (w - 64.0).min(920.0);
-            let mini_rect = Rect::from_min_size(pos2((w - mini_w) / 2.0, h - 22.0 - 84.0), vec2(mini_w, 84.0));
+            let mini_h = mini::MINI_H;
+            let mini_rect = Rect::from_min_size(pos2((w - mini_w) / 2.0, h - 22.0 - mini_h), vec2(mini_w, mini_h));
             let content_bottom = h - 20.0;
-            app.mini_reserve = if show_mini { 110.0 } else { 0.0 };
+            app.mini_reserve = if show_mini { mini_h + 28.0 } else { 0.0 };
             let content = Rect::from_min_max(pos2(pad, topbar.bottom() + 10.0), pos2(w - pad, content_bottom));
 
             match page {
@@ -577,5 +582,126 @@ mod headless_tests {
             run_frame(&ctx, &mut app, w, h, 2.9);
             assert!(!app.scene.active());
         }
+    }
+
+    fn pointer_frame(ctx: &Context, app: &mut PixelPlayer, w: f32, h: f32, time: f64, events: Vec<egui::Event>) {
+        let mut raw = egui::RawInput::default();
+        raw.screen_rect = Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(w, h)));
+        raw.time = Some(time);
+        raw.events = events;
+        let _ = ctx.run(raw, |ctx| draw(app, ctx));
+    }
+
+    #[test]
+    fn search_playlist_click_opens_detail_in_place() {
+        use crate::accounts::{Link, Provider, RemotePlaylist};
+        use crate::app::{SavesTab, SearchSection};
+        let ctx = Context::default();
+        let mut app = PixelPlayer::headless(&ctx);
+        app.finish_onboarding();
+        app.accounts.soundcloud = Some(Link {
+            session: "fake-session".into(),
+            client_id: "fake-client".into(),
+            user_id: "1".into(),
+            user_name: "tester".into(),
+            ..Default::default()
+        });
+        app.cloud_sc.loaded = true;
+        app.page = Page::Search;
+        app.search_query = "lofi".into();
+        app.search_remote.query = "lofi".into();
+        app.search_remote.provider = Some(Provider::SoundCloud);
+        app.search_remote.playlists = vec![RemotePlaylist {
+            provider: Provider::SoundCloud,
+            id: "pl9".into(),
+            name: "Lofi Mix".into(),
+            owner: "Curator".into(),
+            track_count: 23,
+            ..Default::default()
+        }];
+        app.search_section = SearchSection::Playlists;
+        let (w, h) = (1140.0f32, 620.0f32);
+        run_frame(&ctx, &mut app, w, h, 0.0);
+        let title_h = ctx.fonts(|f| f.layout_no_wrap("Search".to_owned(), font_black(50.0), Color32::WHITE)).size().y;
+        let pad = ((w - 1240.0) / 2.0).max(32.0);
+        // content top (84) + title + gap + field (56) + gap + tiles (78 + 14)
+        let content_top: f32 = 84.0 + title_h + 12.0 + 56.0 + 16.0 + 78.0 + 14.0;
+        let click = egui::pos2(pad + 60.0, content_top + 34.0 + 60.0);
+        pointer_frame(
+            &ctx,
+            &mut app,
+            w,
+            h,
+            0.1,
+            vec![
+                egui::Event::PointerMoved(click),
+                egui::Event::PointerButton { pos: click, button: egui::PointerButton::Primary, pressed: true, modifiers: Default::default() },
+            ],
+        );
+        pointer_frame(
+            &ctx,
+            &mut app,
+            w,
+            h,
+            0.12,
+            vec![egui::Event::PointerButton { pos: click, button: egui::PointerButton::Primary, pressed: false, modifiers: Default::default() }],
+        );
+        assert_eq!(app.page, Page::Search, "opening a Search playlist stays on Search, not Saves");
+        assert_eq!(app.saves_tab, SavesTab::Songs, "Saves tab state is untouched");
+        let open = app.open_cloud_playlist.as_ref().expect("playlist detail must open");
+        assert_eq!(open.playlist.id, "pl9");
+        // The detail frame renders on Search, and Back returns to the results.
+        run_frame(&ctx, &mut app, w, h, 0.2);
+        run_frame(&ctx, &mut app, w, h, 0.6);
+        assert_eq!(app.page, Page::Search);
+    }
+
+    #[test]
+    fn mini_wave_seek_is_draggable() {
+        let ctx = Context::default();
+        let mut app = PixelPlayer::headless(&ctx);
+        app.finish_onboarding();
+        app.lib.songs.push(crate::model::Song {
+            path: "C:/music/nowhere/test - track.mp3".into(),
+            title: "Test Track".into(),
+            artist: "Unknown Artist".into(),
+            ..Default::default()
+        });
+        app.lib.rebuild();
+        app.page = Page::Home;
+        app.now = Some(0);
+        app.duration = 100.0;
+        app.position = 0.0;
+        let (w, h) = (1140.0f32, 620.0f32);
+        run_frame(&ctx, &mut app, w, h, 0.0);
+        let mini_w = (w - 64.0).min(920.0);
+        let left = (w - mini_w) / 2.0;
+        let top = h - 22.0 - super::mini::MINI_H;
+        let wave_left = left + 22.0;
+        let wave_w = mini_w - 44.0;
+        let wave_top = top + super::mini::MINI_H - super::mini::MINI_BOTTOM_INSET - super::mini::MINI_WAVE_H;
+        let p = egui::pos2(wave_left + wave_w * 0.5, wave_top + super::mini::MINI_WAVE_H * 0.5);
+        pointer_frame(
+            &ctx,
+            &mut app,
+            w,
+            h,
+            0.1,
+            vec![
+                egui::Event::PointerMoved(p),
+                egui::Event::PointerButton { pos: p, button: egui::PointerButton::Primary, pressed: true, modifiers: Default::default() },
+            ],
+        );
+        let d = app.drag_pos.expect("pressing the mini seek bar must start a scrub");
+        assert!((d - 50.0).abs() < 1.0, "drag fraction maps onto the track duration, got {d}");
+        pointer_frame(
+            &ctx,
+            &mut app,
+            w,
+            h,
+            0.12,
+            vec![egui::Event::PointerButton { pos: p, button: egui::PointerButton::Primary, pressed: false, modifiers: Default::default() }],
+        );
+        assert!(app.drag_pos.is_none(), "releasing commits the scrub");
     }
 }

@@ -128,7 +128,7 @@ impl PixelPlayer {
         let dur = self.duration.max(0.001);
         let cur = self.drag_pos.unwrap_or(self.position);
         let frac = (cur / dur).clamp(0.0, 1.0) as f32;
-        let wout = wave_progress(ui, wave_rect, frac, ink, alpha(ink, 0.30), self.playing, "lyr-wave");
+        let wout = wave_progress(ui, wave_rect, frac, ink, alpha(ink, 0.30), self.wave_phase, 5.5, 11.25, "lyr-wave");
         if let Some(d) = wout.drag {
             self.drag_pos = Some(d as f64 * dur);
         }
