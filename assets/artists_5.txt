@@ -1,0 +1,394 @@
+# PixelPlayer artist alias database - part 5: rock, metal, punk, alternative, indie rock
+# Format: Canonical Name :: alias | alias | ...
+
+# ── classic rock / hard rock ──
+Van Halen :: eddie van halen
+Deep Purple :: ritchie blackmore
+Judas Priest :: rob halford
+Motörhead :: lemmy | ian fraser kilmister
+Journey :: journey band | steve perry | neal schoon
+Foreigner :: foreigner band | lou gramm
+Styx :: styx band | tommy shaw
+REO Speedwagon :: 
+Creedence Clearwater Revival :: ccr | creedence | john fogerty
+The Beach Boys :: beach boys | brian wilson
+The Kinks :: kinks | ray davis
+The Animals :: eric burdon
+The Yardbirds :: yardbirds
+The Byrds :: byrds | roger mcguinn
+The Velvet Underground :: velvet underground | lou reed
+The Stooges :: iggy pop | iggy
+The Clash :: joe strummer
+The Ramones :: ramones | joey ramone
+The Sex Pistols :: sex pistols | johnny rotten
+The Cars :: ric ocasek
+Talking Heads :: david byrne
+Peter Gabriel :: 
+Supertramp :: roger hodgson
+Electric Light Orchestra :: elo | jeff lynne
+The Alan Parsons Project :: alan parsons | alan parsons project
+Survivor :: survivor band | frankie sullivan
+Whitesnake :: david coverdale
+Def Leppard :: joe elliott
+Mötley Crüe :: nikk sixx | tommy lee
+Poison :: bret michaels
+Twisted Sister :: dee snider
+Quiet Riot :: 
+Ratt :: ratt band | stephen pearcy
+Skid Row :: sebastian bach
+Warrant :: warrant band | jani lane
+Cinderella :: cinderella band | tom keifer
+Winger :: winger band | kip winger
+White Lion :: 
+Mr. Big :: eric martin
+Extreme :: extreme band | gary cherone
+Tesla :: tesla band | jeff keith
+
+# ── punk / pop-punk / emo / post-hardcore ──
+Rise Against :: tim mcilrath
+Anti-Flag :: 
+NOFX :: fat mike
+Bad Religion :: greg graffin
+Pennywise :: pennywise band | jim lindberg
+Lagwagon :: lagwagon band
+Millencolin :: millencolin band
+Alkaline Trio :: matt skiba
+AFI :: afi band | davey havok
+Misfits :: the misfits | misfits band | glenn danzig
+Black Flag :: henry rollins
+Dead Kennedys :: jello biafra
+Minor Threat :: ian mackaye
+Fugazi :: fugazi band | guy picciotto
+Bad Brains :: h r
+Circle Jerks :: keith morris
+Descendents :: descendents band | milo aukerman
+Social Distortion :: mike ness
+Dropkick Murphys :: al barr
+Flogging Molly :: dave king
+The Pogues :: pogues | shane macgowan
+Gogol Bordello :: eugene hütz
+Rancid :: rancid band | tim armstrong
+Operation Ivy :: 
+The Distillers :: brody dalle
+Hole :: courtney love
+L7 :: l7 band | donita sparks
+Bikini Kill :: kathleen hanna
+Sleater-Kinney :: corin tucker
+Veruca Salt :: 
+The Breeders :: kim deal
+Pixies :: frank black | black francis
+Throwing Muses :: kristin hersh
+Hüsker Dü :: 
+Sonic Youth :: thurston moore | kim gordon
+Dinosaur Jr. :: j mascis
+Built to Spill :: doug martsch
+Modest Mouse :: isaac brock
+Death Cab for Cutie :: ben gibbard
+The Postal Service :: postalservice
+The Shins :: james mercer
+The Raconteurs :: raconteurs
+The Kills :: alison mosshart
+Yeah Yeah Yeahs :: karen o
+The Hives :: howlin pelle almqvist
+The Vines :: craig nicholls
+Interpol :: interpol band | paul banks
+Franz Ferdinand :: alex kapranos
+Kaiser Chiefs :: ricky wilson
+The Libertines :: pete doherty
+Babyshambles :: babyshambles band
+Editors :: editors band | tom smith
+Bloc Party :: kele okereke
+Maxïmo Park :: paul smith
+The Fratellis :: fratellis | jon fratteli
+Kasabian :: kasabian band | tom meighan | serge pizzorno
+The Coral :: james skelly
+Ocean Colour Scene :: ocs
+Stereophonics :: kelly jones
+Manic Street Preachers :: manics | james dean bradfield
+Supergrass :: supergrass band | gaz coombes
+Elastica :: elastica band | justine frischmann
+Travis :: fran healy
+Belle and Sebastian :: stuart murdoch
+Palaye Royale :: remington leith
+Black Veil Brides :: andy black | andy biersack
+Motionless in White :: chris motionless
+Ice Nine Kills :: spencer charnas
+Escape the Fate :: craig mabbitt
+I Prevail :: brian burkheiser
+Beartooth :: beartooth band | caleb shomo
+A Day to Remember :: adtr | jeremy mckinnon
+Four Year Strong :: alan day
+Knocked Loose :: bryan garris
+Turnstile :: turnstile band | brendan yates
+Code Orange :: jami morgan
+Jesus Piece :: aaron heard
+Sunami :: sunami band | josef alfonso
+Fiddlehead :: fiddlehead band | pat flynn
+Title Fight :: ned russin
+Superheaven :: superheaven band
+Narrow Head :: jacob duarte
+Nothing :: nothing band | domenic palermo
+Whirr :: whirr band | nick bassett
+Basement :: basement band | andrew fisher
+
+# ── metal: thrash, death, black, doom, prog, nu, metalcore, djent ──
+Pantera :: pantera band | dimebag darrell | phil anselmo
+Nine Inch Nails :: nin | trent reznor
+Marilyn Manson :: brian hugh warner
+Rob Zombie :: white zombie | john 5
+Queens of the Stone Age :: quees of the stone age | qotsa | josh homme
+Them Crooked Vultures :: 
+Kyuss :: kyuss band | john garcia
+Baroness :: baroness band | john baizley
+Meshuggah :: meshuggah band | jens kidman
+Dream Theater :: john petrucci | james labrie | mike portnoy
+Porcupine Tree :: 
+Steven Wilson :: 
+King Crimson :: robert fripp
+Emerson, Lake & Palmer :: emerson lake and palmer | elp | keith emerson
+Jethro Tull :: ian anderson
+Camel :: camel band | andy ward
+Caravan :: caravan band | pye hastings
+Soft Machine :: kevin ayers
+Van der Graaf Generator :: vdgg | peter hammill
+Gentle Giant :: derek shulman
+Symphony X :: michael romeo
+Fates Warning :: john arch
+Queensrÿche :: geoff tate
+Helloween :: helloween band | michael kiske
+Blind Guardian :: hansi kürsch
+Stratovarius :: stratovarius band | timo kotipelto
+Nightwish :: nightwish band | tuomas holopainen | floor jansen | tarja turunen
+Epica :: epica band | simone simons
+Within Temptation :: sharon den adel
+Lacuna Coil :: cristina scabbia
+Arch Enemy :: alissa white gluz
+In Flames :: anders fridén
+Children of Bodom :: cob | alexi laiho
+Amon Amarth :: johan hegg
+Behemoth :: behemoth band | nergal
+Dimmu Borgir :: shagrath
+Cradle of Filth :: dani filth
+Emperor :: emperor band | ihsahn
+Mayhem :: mayhem band | attila csihar
+Darkthrone :: darkthrone band | fenriz
+Burzum :: varg vikernes
+Immortal :: immortal band | abbath
+Satyricon :: satyricon band | satyr
+Bathory :: bathory band | quorthon
+Venom :: venom band | cronos
+Celtic Frost :: thomas gabriel warrior
+Mercyful Fate :: 
+King Diamond :: andy la rocque
+Death :: chuck schuldiner
+Cannibal Corpse :: corpsegrinder | george fisher
+Morbid Angel :: trey azagthoth
+Obituary :: obituary band | john tardy
+Deicide :: deicide band | glen benton
+Suffocation :: suffocation band | frank mullen
+Cryptopsy :: lord worm
+Dying Fetus :: john gallagher
+Carcass :: carcass band | jeff walker
+Entombed :: entombed band | lars goran petrov
+At the Gates :: tomas lindberg
+Dark Tranquillity :: mikael stanney
+Bloodbath :: bloodbath band
+Katatonia :: katatonia band | jonas renkse
+Paradise Lost :: nick holmes
+My Dying Bride :: aaron stainthorpe
+Anathema :: anathema band | vincent cavanagh
+Swallow the Sun :: mikko kotamäki
+Candlemass :: candlemass band | messiah marcolin
+Sleep :: sleep band | matt pike
+Electric Wizard :: jussifer
+Bongripper :: bongripper band
+Sunn O))) :: sunn | stephen o malley
+Boris :: boris band | takeshi
+Acid Bath :: dax riggs
+Eyehategod :: mike ix williams
+Crowbar :: crowbar band | kirk windstein
+Down :: down band
+Corrosion of Conformity :: corroded | pepper keenan
+Clutch :: clutch band | neil fallon
+Monster Magnet :: dave wyndorf
+As I Lay Dying :: tim lambesis
+All That Remains :: phil labonte
+Parkway Drive :: winston mccall
+Architects :: architects band | sam carter
+While She Sleeps :: lawrence taylor
+Of Mice & Men :: of mice and men | austin carlile
+The Devil Wears Prada :: mike hranica
+August Burns Red :: jake luhrs
+Protest the Hero :: rody walker
+Periphery :: periphery band | misha mansoor | spencer sotelo
+Animals as Leaders :: tosin abasi
+CHON :: chon band
+Plini :: plini band
+Sithu Aye :: 
+Scale the Summit :: chris letchford
+Intervals :: intervals band | aaron marshall
+Tesseract :: tesseract band | daniel tompkins
+Monuments :: monuments band | andy cizek
+Volumes :: volumes band | myke terry
+Born of Osiris :: ronnie canizaro
+Veil of Maya :: lukas magyar
+Whitechapel :: whitechapel band | phil bozeman
+Suicide Silence :: mitch lucker
+Chelsea Grin :: alex koehler
+Impending Doom :: brook reeves
+Fit for a King :: ryan kirby
+Miss May I :: levi benton
+The Amity Affliction :: joel birch
+Currents :: currents band | brian wille
+Invent Animate :: marcus vik
+Erra :: erra band | jt cavey
+Northlane :: northlane band | marcus bridge
+
+# ── shoegaze / dream pop / post-punk / indie ──
+Slowdive :: slowdive band | neil halstead | rachel goswell
+My Bloody Valentine :: mbv | kevin shields
+Lush :: lush band | miki berenyi
+Catherine Wheel :: rob dickinson
+Swervedriver :: swervedriver band | adam franklin
+Chapterhouse :: chapterhouse band
+Pale Saints :: 
+Lilys :: lilys band
+Drop Nineteens :: 
+DIIV :: diiv band | zachary cole smith
+Beach Fossils :: dallas green
+Wild Nothing :: jack tatum
+Craft Spells :: craftspells band
+Real Estate :: realestate band | martin courtney
+Memory Tapes :: memorytapes band
+Small Black :: smallblack band
+Twin Shadow :: george lewis jr
+M83 :: m83 band | anthony gonzalez
+Chromatics :: chromatics band | johnny jewel
+Desire :: desire band | megan louise
+Glass Candy :: glasscandy band
+College :: college band | david grellier
+Dynatron :: dynatron band | jeppe hasseriis
+Michael Oakley :: michaeloakley band
+Mitch Murder :: mitchmurder band
+Anoraak :: anoraak band | frederic rainer
+Tesla Boy :: leonid fedorov
+Pompeya :: pompeya band | daniyar kuryatnikov
+Simple Symmetry :: 
+Locked Club :: vladislav nikonorov
+Volor Flex :: 
+Pixelord :: pixelord band | alexey devyanin
+Xylor :: xylor band
+Kick Puncher :: 
+Power Glove :: powerglove band
+Dan Terminus :: danterminus band
+Master Boot Record :: mbr | victor lovegrove
+Gost :: gost band | james lollar
+Wolf and Raven :: 
+Mega Drive :: megadrive band
+Orax :: orax band
+Tommy '86 :: 
+Zombie Hyperdrive :: 
+Vector Seven :: 
+Daniel Deluxe :: danieldeluxe band
+Neoslave :: neoslave band
+We Are Magonia :: 
+Nightstop :: nightstop band
+Starcadian :: starcadian band
+Sunglasses Kid :: sam dodge
+LeBrock :: lebroke band
+The Bad Dreamers :: 
+Von Kaiser :: 
+Sellorekt/LA Dreams :: sellorekt | la dreams
+Baldocaster :: baldocaster band
+RYN :: ryn band
+Aldous Harding :: aldousharding band
+Andrew Bird :: andrewbird band
+Fleet Foxes :: robin pecknold
+Grizzly Bear :: ed droste | daniel rossen
+Bon Iver :: justin vernon
+Iron & Wine :: iron and wine | sam beam
+Sufjan Stevens :: sufjanstevens band
+The National :: matt berninger
+Arcade Fire :: win butler | régine chassagne
+Broken Social Scene :: kevin drew
+The Decemberists :: colin meloy
+Neutral Milk Hotel :: jeff mangum
+Bright Eyes :: brighteyes band | conor oberst
+Elliott Smith :: elliottsmith band
+Nick Drake :: nickdrake band
+Jeff Buckley :: jeffbuckley band
+Nick Cave and the Bad Seeds :: nickcave | bad seeds
+Tom Waits :: tomwaits band
+The Mountain Goats :: john darnielle
+Mount Eerie :: mounteerie band | phil elverum
+The Microphones :: themicrophones band
+Daniel Johnston :: danieljohnston band
+Heatmiser :: heatmiser band
+Alex G :: sandy alex g | alexander giannascoli
+Duster :: duster band | clay parton
+Planning for Burial :: thom wasilewski
+Giles Corey :: dan barrett
+Have a Nice Life :: 
+Grouper :: grouper band | liz harris
+Julianna Barwick :: juliannabarwick band
+Tim Hecker :: timhecker band
+William Basinski :: williambasinski band
+Stars of the Lid :: brian mcbride | adam wilitz
+Harold Budd :: haroldbudd band
+Ryuichi Sakamoto :: ryuchisakamoto | sakamoto
+Joe Hisaishi :: joehisaishi band | hisaishi
+Nobuo Uematsu :: nobuouematsu band
+Koji Kondo :: kojikondo band
+Yoko Shimomura :: yokoshimomura band
+Motoi Sakuraba :: motoisakuraba band
+Akira Yamaoka :: akirayamaoka band
+Kevin Penkin :: kevinpenkin band
+Kensuke Ushio :: kensukeushio band
+Hiroyuki Sawano :: sawano hiroyuki
+Yuki Kajiura :: yukikajiura band
+Yasuharu Takanashi :: yasuharutakanashi band
+Shiro Sagisu :: shirosagisu band
+Shoji Meguro :: shojimeguro band
+Bombay Bicycle Club :: jack steadman
+Foals :: yannis philippakis
+The Temper Trap :: dougy mandagi
+Pond :: pond band | nick allbrook
+King Gizzard & the Lizard Wizard :: king gizzard and the lizard wizard | kinggizzard | kgatlw | stu mackenzie
+Psychedelic Porn Crumpets :: jack mcrae
+GUM :: gum band | jay watson
+Thee Oh Sees :: osees | oh sees | john dwyer
+Ty Segall :: tysegall band
+Fuzz :: fuzz band | charles mctier
+White Fence :: whitefence band | tim presley
+Unknown Mortal Orchestra :: ruban nielson
+Mild High Club :: alex brettin
+HOMESHAKE :: homeshake band | peter sager
+Jerry Paper :: jerrypaper band | lucas werman
+Connan Mockasin :: connanmockasin band
+Warpaint :: warpaint band | emily kokal | theresa wayman
+Cate Le Bon :: catelebon band
+Sleaford Mods :: jason williamson
+Wunderhorse :: wunderhorse band | jacob slater
+The Reytons :: the reytons band | jonny yoxall
+The Lathums :: thelathums band | alex moore
+Sea Girls :: seagirls band | henry camamile
+Blossoms :: blossoms band | tom ogden
+Courteeners :: courteeners band | liam fray
+Reverend and the Makers :: jon mcclure
+The Snuts :: thesnuts band | jack cochrane
+Inhaler :: inhaler band | elijah hewson
+The Murder Capital :: themurdercapital band | james mcgovern
+Shame :: shame band | charlie stears
+Black Midi :: blackmidi band | geordie greep
+Squid :: squid band | ollie judge
+Dry Cleaning :: drycleaning band | florence shaw
+Black Country, New Road :: bc nr | isaac wood
+Yard Act :: yardact band | james smith
+Sports Team :: sportsteam band | alex rice
+Porridge Radio :: porridgeradio band | dana margolin
+Wolf Alice :: wolfalice band | ellie rowsell
+Wet Leg :: wetleg band | rhian teasdale | helya
+English Teacher :: englishteacher band | lily fontaine
+Bar Italia :: baritalia band | nina cristante
+The Last Dinner Party :: abigail morris
+Everything Everything :: everythingeverything band | jonathan higgs

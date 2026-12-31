@@ -1,0 +1,292 @@
+# PixelPlayer artist alias database — part 2: rock, metal, alternative, electronic, synthwave, vaporwave
+
+Linkin Park :: lp | линкин парк | chester bennington | mike shinoda
+Nirvana :: kurt cobain | нирвана | кобейн | dave grohl | krist novoselic
+Queen :: квин
+The Beatles :: beatles | битлз | the fab four
+The Rolling Stones :: rolling stones | stones | роллинг стоунз | mick jagger
+Pink Floyd :: пинк флойд | syd barrett
+Led Zeppelin :: led zep | лед зеппелин | robert plant
+AC/DC :: эй си ди си | angus young
+Metallica :: металлика
+Megadeth :: мегадет
+Slayer :: слейер
+Iron Maiden :: айрон мейден
+Black Sabbath :: sabbath | блэк саббат | ozzy | tony iommi
+Ozzy Osbourne :: оззи осборн
+Guns N' Roses :: ганз энд роузиз | axl rose | slash
+Bon Jovi :: бон джови | jon bon jovi
+Aerosmith :: аэросмит | steven tyler
+Red Hot Chili Peppers :: rhcp | chili peppers | ред хот чили пепперс
+Radiohead :: радиоход
+Muse :: мьюз
+Arctic Monkeys :: арктик монкиз | alex turner
+The Neighbourhood :: the neighborhood | neighbourhood | зе неиберхуд
+Deftones :: дефтоунс | deftones band | chino moreno
+System of a Down :: soad | систем оф э даун | serj tankian
+Korn :: корн | jonathan davis | korn band
+Slipknot :: слипкнот | slipknot band | corey taylor | mick thomson
+Limp Bizkit :: лимп бизкит | fred durst | wes borland
+Rammstein :: раммштайн
+Evanescence :: эванесенс | evanescence band | amy lee
+The Cranberries :: cranberries | кренберриз
+Twenty One Pilots :: tøp | твенти уан пайлотс
+Panic! at the Disco :: panicatthedisco | panic | паник эт зе диско
+Fall Out Boy :: fob | фол аут бой
+My Chemical Romance :: mcr | май кемикал романс
+Paramore :: парамор
+Green Day :: грин дей | billie joe armstrong
+Blink-182 :: blink | блинк 182
+Avril Lavigne :: avril | аврил лавин
+The Killers :: killers | зе киллерс
+The Strokes :: зе строукс | julian casablancas
+The White Stripes :: уайт стрипс | white stripes | jack white
+The Black Keys :: блэк киз
+Kings of Leon :: кингс оф леон
+Cage the Elephant :: кейдж зе элефант
+The 1975 :: 1975
+Tame Impala :: kevin parker | тейм импала
+Glass Animals :: гласс энималс | dave bayley
+alt-J :: альт джей | joe newman
+The xx :: икс икс
+Oasis :: оазис
+Blur :: блёр
+The Smiths :: morrissey | зе смитс | johnny marr
+The Cure :: зе кьюр | robert smith
+Joy Division :: джой дивижн | ian curtis
+New Order :: нью ордер | bernard sumner
+Depeche Mode :: депеш мод | dave gahan | martin gore
+The Police :: зе полис
+The Who :: зе ху | pete townshend | roger daltrey
+The Doors :: зе дорс | jim morrison
+Jimi Hendrix :: hendrix | джими хендрикс
+Eagles :: иглз
+Fleetwood Mac :: флитвуд мэк | lindsey buckingham
+Santana :: сантана
+Eric Clapton :: clapton | эрик клэптон
+Dire Straits :: дайр стрейтс
+U2 :: ю ту
+a-ha :: ага
+Duran Duran :: дюран дюран
+Tears for Fears :: тирс фор феарс
+Eurythmics :: юритмикс
+Roxette :: роксет
+Ace of Base :: эйс оф бейс
+Aqua :: аква
+Vengaboys :: венгабойз
+Haddaway :: хаддауэй
+Massive Attack :: массив аттак
+Portishead :: портисхед
+The Prodigy :: prodigy | зе продиджи | prodigy band | keith flint | liam howlett
+The Chemical Brothers :: chemicalbrothers | кемикал бразерс | tom rowland | ed simons
+Foo Fighters :: фу файтерс
+Weezer :: уизер
+The Offspring :: offspring | офспринг | dexter holland
+Sum 41 :: сам 41 | sum forty one | derek whibley
+Audioslave :: аудиослейв | audioslave band | chris cornell
+Soundgarden :: саундгарден | soundgarden band
+Pearl Jam :: перл джем | eddie vedder
+Alice in Chains :: элис ин чейнс | layne staley | jerry cantrell
+Rage Against the Machine :: ratm | рейдж против машины | zack de la rocha | tom morello
+Stone Temple Pilots :: stp | ston temple pilots | scott weiland
+Tool :: тул | maynard james keenan | danny carey
+A Perfect Circle :: apc | э перфект серкл
+Opeth :: опет | opeth band | mikael akerfeldt
+Gojira :: годжира | gojira band | joe duplantier | mario duplantier
+Bring Me the Horizon :: bmth | бинг ми зе хорайзон | oli sykes
+Sleep Token :: слип токен
+Bad Omens :: бэд оменс
+Falling in Reverse :: fir | фоллинг ин реверс | ronnie radke
+Pierce the Veil :: ptv | пирс зе вейл | vic fuentes
+Sleeping with Sirens :: sws | слипинг виз сайренс | kellin quinn
+Hollywood Undead :: голливуд андед
+Three Days Grace :: tdg | фри дейс грейс
+Breaking Benjamin :: брейкинг бенджамин
+Skillet :: скиллет
+Shinedown :: шайндаун
+Starset :: старсет
+Avenged Sevenfold :: a7x | авенджед севенфолд
+Disturbed :: дистёрбед
+Papa Roach :: папа роуч
+Seether :: ситер
+Bullet for My Valentine :: bfmv | буллет фор май валентайн | matt tuck
+Killswitch Engage :: киллсвитч энгейдж | howard jones | jesse leach
+Trivium :: тривиум | trivium band | matt heafy
+Lamb of God :: лэмб оф год
+Mastodon :: мастодон | mastodon band | brann dailor
+Måneskin :: монескин
+Royal Blood :: роял блад
+Nothing But Thieves :: насинг бат сивз
+Grandson :: грандсон
+Polyphia :: полифия | polyphia band | tim henson
+The Score :: зе скор
+NEFFEX :: неффекс
+Poor Mans Poison :: пур менс пойзон
+IDLES :: айдлс
+Fontaines D.C. :: fontaines | фонтейнс | grian chatten | fontaines d c band | fontaines band
+The Front Bottoms :: фронт боттомс
+Ricky Montgomery :: рики монтгомери
+Cavetown :: кейвтаун
+girl in red :: герл ин ред
+Clairo :: клэйро
+Mitski :: мицки
+Phoebe Bridgers :: фиби бриджерс
+boygenius :: бойджениус
+Beach Bunny :: бич бани
+Wallows :: воллоуз
+Hozier :: хоузиер
+Mumford & Sons :: mumfordandsons | мамфорд энд санс
+Florence + the Machine :: florenceandthemachine | florence the machine | florence | флоренс энд зе машин
+Of Monsters and Men :: оф монстерс энд мен
+Bastille :: бастиль
+Snow Patrol :: сноу патрол | gary lightbody
+Keane :: кин | tom chaplin
+The Script :: зе скрипт
+OneRepublic :: уан репаблик
+The Fray :: фрей
+Imagine Dragons :: имэджин дрейгонс
+X Ambassadors :: икс эмбассадорс
+Coldplay :: колдплей
+Maroon 5 :: maroon five | марун файв
+The Chainsmokers :: chainsmokers | чейнсмоукерс
+Gryffin :: гриффин
+Illenium :: иллениум | illenium band | nicholas miller
+Said the Sky :: сэд зе скай | saidthesky band | trevor christensen
+Dabin :: дабин | dabin band | dabin lee
+Slander :: слэндер
+Whethan :: ветан
+Daft Punk :: дафт панк | thomas bangalter | guy manuel de homem christo
+Avicii :: авичи | tim bergling | avicii band | tim berg
+Alan Walker :: алан уокер | alanwalker band
+Marshmello :: marshmallow | маршмелло | marshmello band | christopher comstock
+Zedd :: зедд
+Kygo :: кайго | kyrre gorvell dahl | kygo band
+Calvin Harris :: калвин харрис
+David Guetta :: гетта | давид гетта
+Martin Garrix :: мартин гаррикс | martingarrix band | martijn garritsen
+Tiësto :: тиесто | tijl verwest | dj tiesto
+Armin van Buuren :: armin | армин ван буурен | armin van buuren band
+Skrillex :: sonny moore | скриллекс | skrillex band
+Diplo :: дипло | diplo band | thomas wesley pentz
+Major Lazer :: мейджор лазер | majorlazer band
+DJ Snake :: диджей снейк
+Steve Aoki :: стив аоки
+Deadmau5 :: joel zimmerman | дедмаус | deadmau5 band
+Afrojack :: афроджек | afrojack band | nick van de wall
+Hardwell :: хардвелл | hardwell band | robbert van de corput
+Swedish House Mafia :: shm | шведский дом мафия
+Flume :: флум | harley streten
+Odesza :: одесза | odesza band | harrison mills | clayton knight
+Fred again.. :: фред эгейн | fredagain band | frederick gibson
+Four Tet :: фор тет | kieren hebden
+Bonobo :: бонобо | bonobo band | simon green
+Disclosure :: дискложер | disclosure band | howard lawrence | guy lawrence
+Jamie xx :: джейми икс икс | jamie smith
+Peggy Gou :: пегги гоу
+Rufus Du Sol :: руфус дю соль | rufus del sol | tyrone lindqvist
+Fisher :: фишер | paul fisher
+Chris Lake :: крис лейк | chrislake band
+John Summit :: джон саммит | johnsummit band
+Dom Dolla :: дом долла | dominic matheson
+MEDUZA :: медуза | meduza band | luca de santo | mattia vitale | simone giani
+R3HAB :: rihab | рихаб | r3hab band | fadil el ghoul
+W&W :: дабл ю энд дабл ю | w and w | willem van hanegem | wardt van der harst
+Timmy Trumpet :: тимми трампет | timmtrumpet band | timothy smith
+Vini Vici :: вини вичи
+Above & Beyond :: aboveandbeyond | эбав энд бийонд
+Seven Lions :: сэвен лайонс | sevenlions band | jeff montolio
+Aphex Twin :: richard d james | апхекс твин | afx
+Boards of Canada :: бордс оф канада | mike sandison | marcus eoin sandison
+Justice :: жюстис | justice band | gaspard augé | xavier de rosnay
+Gesaffelstein :: гезаффельштейн | gesaffelstein band | mike lévy
+Kavinsky :: кавински | kavinsky band | vincent belorgey
+Perturbator :: пертурбатор | perturbator band | james kent
+Carpenter Brut :: карпентер брут | franck hueso
+Dance with the Dead :: дэнс виз зе дед | dance with the dead band
+The Midnight :: зе миднайт | tyler lyle | tim mc ewan
+FM-84 :: эф эм 84 | col bennett
+Gunship :: ганшип | gunship band | dan haigh
+HOME :: randy goffe | хоум
+Com Truise :: ком труиз
+Trevor Something :: тревор самсинг
+Timecop1983 :: timecop | таймкоп 1983 | jordy leenaerts
+Lazerhawk :: лазерхок | lazerhawk band
+VHS Dreams :: вхс дримс
+Windows96 :: виндоус 96
+Macroblank :: макробланк
+Saint Pepsi :: сэйнт пепси
+Skylar Spence :: скайлар спенс
+Luxury Elite :: лакшери элит
+George Clanton :: джордж клэнтон
+Neon Indian :: неон индиан | alan palomo
+Washed Out :: вошт аут | ernest greene
+Toro y Moi :: торо и мои | chaz bear
+Tycho :: тайко
+Emancipator :: эмансипатор
+Nujabes :: нужабес
+J Dilla :: джей дилла
+MF DOOM :: doom | мф дум
+Madvillain :: мадвиллейн
+Mareux :: маре
+Crystal Castles :: кристал каслс | crystalcastles band | ethan kath
+Sidewalks and Skeletons :: сайдвокс энд скелетонс
+White Ring :: вайт ринг
+Salem :: сейлем
+Crim3s :: crims | кримс
+Molchat Doma :: молчат дома
+IC3PEAK :: айспик
+SadSvit :: садсвит
+Eternxlkz :: eternx | этерналкс
+Lumi Athena :: lumi | луми атена | луми афина | lumi athena band
+Pastel Ghost :: пастель гост | пастел гост
+6arelyhuman :: barelyhuman | 6arely | бэрэли хьюман | 6arelyhuman band | six arely human
+Odetari :: одетари | odetari band
+Kets4eki :: ketsueki | кетсуэки | kets4eki band
+Rebzyyx :: ребзикс | rebzyyx band
+hoshie star :: хоши стар
+Syris :: сирис
+Pröz :: проуз
+d3r :: дер | d3r band
+KSLV Noh :: kslv | кслв но
+DVRST :: дврст | dvrst band
+INTERWORLD :: интерворлд | interworld band
+femtanyl :: фемтанил
+Jane Remover :: джейн римувер
+Kurtains :: куртейнс
+Midwxst :: мидвест
+glaive :: глейв
+Ericdoa :: эрик доа
+Alice Gas :: элис гас
+100 gecs :: сто гекс
+Brakence :: брейкенс
+Sewerslvt :: сеуэрслвт
+Kikuo :: кикуо
+Kairiki Bear :: кайрики беар
+PinocchioP :: пиноччиоп
+DECO*27 :: деко 27
+Kanaria :: канария
+Hatsune Miku :: miku | хацунэ мику | мику
+Mafumafu :: мафумафу
+Ado :: адо
+Yoasobi :: ёасоби
+Kenshi Yonezu :: yonezu | кенши йонезу
+LiSA :: лиза
+Aimer :: аймер
+Eve :: ив
+Vaundy :: ваунди
+Fujii Kaze :: фуджи казе
+King Gnu :: кинг ну
+Official Hige Dandism :: higedan | hige dandism | офишиал хиге дандизм
+RADWIMPS :: радвимпс
+ONE OK ROCK :: уан оук рок
+BABYMETAL :: бейбиметал
+Band-Maid :: бэнд мейд
+Yorushika :: ёрушика
+ZUTOMAYO :: зутомайо
+Minami :: минами
+ReoNa :: реона
+Sayuri :: саюри
+Milet :: милет
+Creepy Nuts :: крипи натс
+CreepHyp :: крипхип
+Hey-Smith :: хей смит
