@@ -909,6 +909,70 @@ pub fn soundcloud_add_playlist_tracks(
     soundcloud_update_playlist(link, playlist_id, &title, public, &ids)
 }
 
+/// SoundCloud like / follow writes under the signed-in account. api-v2 writes are guarded by
+/// DataDome, so they go through the hidden WebView (same path as playlist creation).
+fn soundcloud_user_write(link: &Link, method: &str, path: &str) -> Result<(), String> {
+    let full = soundcloud_user_action_path(link, path)?;
+    let (status, body) = soundcloud_web_write(link, method, &full, "application/json", None)?;
+    if !(200..300).contains(&status) {
+        return Err(soundcloud_write_error(status, &body));
+    }
+    Ok(())
+}
+
+/// Account-scoped write path (`/users/{me}/track_likes/{id}` etc.) behind `soundcloud_user_write`.
+fn soundcloud_user_action_path(link: &Link, action: &str) -> Result<String, String> {
+    if link.session.is_empty() || link.client_id.is_empty() {
+        return Err("SoundCloud is not connected".to_owned());
+    }
+    if link.user_id.trim().is_empty() {
+        return Err("SoundCloud account is missing its user id — reconnect your account".to_owned());
+    }
+    Ok(format!("/users/{}/{}", urlencode(&link.user_id), action))
+}
+
+/// Like (`PUT /users/{me}/track_likes/{id}`) or unlike (`DELETE …`) a track.
+pub fn soundcloud_set_track_like(link: &Link, track_id: &str, liked: bool) -> Result<(), String> {
+    let id = track_id.trim();
+    if id.is_empty() {
+        return Err("Missing SoundCloud track id".to_owned());
+    }
+    soundcloud_user_write(link, if liked { "PUT" } else { "DELETE" }, &format!("track_likes/{}", urlencode(id)))
+}
+
+/// Like / unlike a playlist or album (`/users/{me}/playlist_likes/{id}` — SoundCloud stores
+/// liked albums in the same collection).
+pub fn soundcloud_set_playlist_like(link: &Link, playlist_id: &str, liked: bool) -> Result<(), String> {
+    let id = playlist_id.trim();
+    if id.is_empty() {
+        return Err("Missing SoundCloud playlist id".to_owned());
+    }
+    soundcloud_user_write(link, if liked { "PUT" } else { "DELETE" }, &format!("playlist_likes/{}", urlencode(id)))
+}
+
+/// Follow / unfollow path (`/me/followings/{artist}` — SoundCloud's web route table uses POST
+/// to create a following and DELETE to drop it).
+fn soundcloud_follow_path(link: &Link, user_id: &str) -> Result<String, String> {
+    if link.session.is_empty() || link.client_id.is_empty() {
+        return Err("SoundCloud is not connected".to_owned());
+    }
+    let target = user_id.trim();
+    if target.is_empty() {
+        return Err("Missing SoundCloud artist id".to_owned());
+    }
+    Ok(format!("/me/followings/{}", urlencode(target)))
+}
+
+/// Follow / unfollow an artist (`POST` / `DELETE /me/followings/{artist}`).
+pub fn soundcloud_set_follow(link: &Link, user_id: &str, following: bool) -> Result<(), String> {
+    let full = soundcloud_follow_path(link, user_id)?;
+    let (status, body) = soundcloud_web_write(link, if following { "POST" } else { "DELETE" }, &full, "application/json", None)?;
+    if !(200..300).contains(&status) {
+        return Err(soundcloud_write_error(status, &body));
+    }
+    Ok(())
+}
+
 /// Tracks of a SoundCloud playlist (`/playlists/{id}`).
 /// Tracks of a playlist / album. `/playlists/{id}` embeds full track objects only for the first
 /// few entries and returns the rest as `{id, kind, monetization_model, policy}` stubs, so those
@@ -982,20 +1046,97 @@ fn apply_fetched_tracks(tracks: &mut [RemoteTrack], fetched: Vec<RemoteTrack>) {
     }
 }
 
+/// Sectioned search result shared by SoundCloud and Spotify: songs, albums, playlists and
+/// artists, each list in the provider's own relevance order.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SearchResults {
+    pub tracks: Vec<RemoteTrack>,
+    pub albums: Vec<RemotePlaylist>,
+    pub playlists: Vec<RemotePlaylist>,
+    pub artists: Vec<RemoteUser>,
+}
+
+impl SearchResults {
+    pub fn is_empty(&self) -> bool {
+        self.tracks.is_empty() && self.albums.is_empty() && self.playlists.is_empty() && self.artists.is_empty()
+    }
+}
+
 /// Track search (`/search/tracks`), the same endpoint behind soundcloud.com/search/sounds.
 pub fn soundcloud_search(link: &Link, query: &str, limit: usize) -> Result<Vec<RemoteTrack>, String> {
     if link.session.is_empty() || link.client_id.is_empty() {
         return Err("SoundCloud is not connected".to_owned());
     }
+    let url = soundcloud_search_url("tracks", query, limit, &link.client_id);
+    let v = soundcloud_json(&link.session, &link.client_id, &url)?;
+    Ok(parse_soundcloud_tracks(&v))
+}
+
+fn soundcloud_search_url(endpoint: &str, query: &str, limit: usize, client_id: &str) -> String {
     let qs = build_query(&[
         ("q", query),
         ("limit", &limit.clamp(1, 50).to_string()),
         ("linked_partitioning", "true"),
-        ("client_id", &link.client_id),
+        ("client_id", client_id),
     ]);
-    let url = format!("{SOUNDCLOUD_API}/search/tracks?{qs}");
-    let v = soundcloud_json(&link.session, &link.client_id, &url)?;
-    Ok(parse_soundcloud_tracks(&v))
+    format!("{SOUNDCLOUD_API}/search/{endpoint}?{qs}")
+}
+
+/// Search all four SoundCloud sections in parallel: `/search/tracks`, `/search/albums`,
+/// `/search/playlists` and `/search/users` (the tabs behind soundcloud.com/search). Track search
+/// decides success; a section endpoint that fails simply comes back empty so the rest still show.
+pub fn soundcloud_search_all(link: &Link, query: &str, limit: usize) -> Result<SearchResults, String> {
+    if link.session.is_empty() || link.client_id.is_empty() {
+        return Err("SoundCloud is not connected".to_owned());
+    }
+    let q = query.trim();
+    if q.is_empty() {
+        return Ok(SearchResults::default());
+    }
+    let (tracks, albums, playlists, users) = std::thread::scope(|scope| {
+        let fetch = |endpoint: &'static str| {
+            let url = soundcloud_search_url(endpoint, q, limit, &link.client_id);
+            let session = &link.session;
+            let cid = &link.client_id;
+            scope.spawn(move || soundcloud_json(session, cid, &url))
+        };
+        let ht = fetch("tracks");
+        let ha = fetch("albums");
+        let hp = fetch("playlists");
+        let hu = fetch("users");
+        let join = |h: std::thread::ScopedJoinHandle<'_, Result<Value, String>>, what: &str| {
+            h.join().unwrap_or_else(|_| Err(format!("SoundCloud {what} search failed")))
+        };
+        (join(ht, "track"), join(ha, "album"), join(hp, "playlist"), join(hu, "artist"))
+    });
+    let tracks = parse_soundcloud_tracks(&tracks?);
+    let mut albums = albums.map(|v| parse_soundcloud_playlists(&v)).unwrap_or_default();
+    for a in &mut albums {
+        a.is_album = true;
+    }
+    // SoundCloud's playlist search also returns album-like sets; those belong in the Albums tile.
+    let mut playlists = playlists.map(|v| parse_soundcloud_playlists(&v)).unwrap_or_default();
+    playlists.retain(|p| !p.is_album);
+    let artists = users.map(|v| parse_soundcloud_followings(&v)).unwrap_or_default();
+    Ok(SearchResults { tracks, albums, playlists, artists })
+}
+
+/// Tracks uploaded by a SoundCloud user (`/users/{id}/tracks`), used by the artist view opened
+/// from Search → Artists.
+pub fn soundcloud_user_tracks(link: &Link, user_id: &str) -> Result<Vec<RemoteTrack>, String> {
+    if link.session.is_empty() || link.client_id.is_empty() {
+        return Err("SoundCloud is not connected".to_owned());
+    }
+    let id = urlencode(user_id.trim());
+    if id.is_empty() {
+        return Err("Missing SoundCloud artist id".to_owned());
+    }
+    let first = format!(
+        "{SOUNDCLOUD_API}/users/{id}/tracks?limit=50&linked_partitioning=true&client_id={}",
+        urlencode(&link.client_id)
+    );
+    let pages = soundcloud_collect_pages(link, first, 3, 50)?;
+    Ok(parse_soundcloud_tracks(&Value::Array(pages)))
 }
 
 /// Directory where SoundCloud tracks are cached as local files before playback.
@@ -1837,22 +1978,88 @@ pub fn spotify_playlist_tracks(token: &str, playlist_id: &str) -> Result<Vec<Rem
     Ok(tracks)
 }
 
-/// Track + playlist search (`/v1/search?type=track,playlist`).
-pub fn spotify_search(
-    token: &str,
-    query: &str,
-    limit: usize,
-) -> Result<(Vec<RemoteTrack>, Vec<RemotePlaylist>), String> {
+pub fn parse_spotify_albums(v: &Value) -> Vec<RemotePlaylist> {
+    let mut out = Vec::new();
+    for a in v
+        .get("items")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let id = s(a, "id");
+        if id.is_empty() {
+            continue;
+        }
+        let artist = a
+            .get("artists")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|x| x.get("name").and_then(Value::as_str))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let uri = {
+            let u = s(a, "uri");
+            if u.is_empty() {
+                format!("spotify:album:{id}")
+            } else {
+                u
+            }
+        };
+        out.push(RemotePlaylist {
+            provider: Provider::Spotify,
+            id,
+            name: s(a, "name"),
+            owner: artist,
+            track_count: a.get("total_tracks").and_then(Value::as_u64).unwrap_or(0) as u32,
+            artwork: opt_str(a, "/images/0/url"),
+            uri,
+            is_album: true,
+            owned: false,
+        });
+    }
+    out
+}
+
+pub fn parse_spotify_artists(v: &Value) -> Vec<RemoteUser> {
+    let mut out = Vec::new();
+    for a in v
+        .get("items")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let id = s(a, "id");
+        if id.is_empty() {
+            continue;
+        }
+        out.push(RemoteUser {
+            id,
+            name: s(a, "name"),
+            permalink_url: opt_str(a, "/external_urls/spotify").unwrap_or_default(),
+            avatar: opt_str(a, "/images/0/url"),
+            followers: a.pointer("/followers/total").and_then(Value::as_u64).unwrap_or(0) as u32,
+            track_count: 0,
+            verified: false,
+        });
+    }
+    out
+}
+
+/// Sectioned search (`/v1/search?type=track,playlist,album,artist`).
+pub fn spotify_search(token: &str, query: &str, limit: usize) -> Result<SearchResults, String> {
     let limit = limit.clamp(1, 50).to_string();
     let qs = build_query(&[
         ("q", query),
-        ("type", "track,playlist"),
+        ("type", "track,playlist,album,artist"),
         ("limit", &limit),
     ]);
     let v = spotify_json(token, "GET", &format!("{SPOTIFY_API}/search?{qs}"), None)?;
     let tracks = parse_spotify_tracks(v.get("tracks").unwrap_or(&Value::Null));
     let playlists = parse_spotify_playlists(v.get("playlists").unwrap_or(&Value::Null));
-    Ok((tracks, playlists))
+    let albums = parse_spotify_albums(v.get("albums").unwrap_or(&Value::Null));
+    let artists = parse_spotify_artists(v.get("artists").unwrap_or(&Value::Null));
+    Ok(SearchResults { tracks, albums, playlists, artists })
 }
 
 /// Start playback of `uris` on the user's active Spotify device (Premium; the desktop app acts
@@ -2353,6 +2560,31 @@ mod tests {
     }
 
     #[test]
+    fn soundcloud_search_urls_and_like_follow_paths() {
+        let url = soundcloud_search_url("albums", "lofi beat", 10, "cid");
+        assert_eq!(
+            url,
+            "https://api-v2.soundcloud.com/search/albums?q=lofi%20beat&limit=10&linked_partitioning=true&client_id=cid"
+        );
+        let link = Link {
+            session: "tok".into(),
+            client_id: "cid".into(),
+            user_id: "1793065413".into(),
+            ..Default::default()
+        };
+        assert_eq!(soundcloud_user_action_path(&link, "track_likes/77").unwrap(), "/users/1793065413/track_likes/77");
+        assert_eq!(soundcloud_user_action_path(&link, "playlist_likes/88").unwrap(), "/users/1793065413/playlist_likes/88");
+        assert_eq!(soundcloud_follow_path(&link, "99").unwrap(), "/me/followings/99");
+        let no_id = Link { session: "tok".into(), client_id: "cid".into(), ..Default::default() };
+        assert!(soundcloud_user_action_path(&no_id, "track_likes/1").is_err());
+        assert!(soundcloud_follow_path(&no_id, "99").unwrap() == "/me/followings/99");
+        // Empty ids are rejected before any request is made.
+        assert!(soundcloud_set_track_like(&link, "  ", true).is_err());
+        assert!(soundcloud_set_playlist_like(&link, "", true).is_err());
+        assert!(soundcloud_set_follow(&link, "", true).is_err());
+    }
+
+    #[test]
     fn spotify_search_and_playlist_tracks_parse() {
         let search = json!({
             "tracks": {"items": [{
@@ -2651,5 +2883,118 @@ mod tests {
         let listed = soundcloud_playlists(&link).expect("playlists after delete");
         println!("test playlists still present: {}", listed.iter().filter(|p| p.id == created.id || p.id == seeded.id).count());
         let _ = std::fs::remove_dir_all(&profile);
+    }
+
+    #[test]
+    #[ignore = "network + WebView: live SoundCloud like / follow toggles with cleanup"]
+    fn live_soundcloud_like_and_follow_toggles() {
+        use std::collections::HashSet;
+        let acc = Accounts::load();
+        let Some(link) = acc.link(Provider::SoundCloud).cloned() else {
+            println!("no SoundCloud account linked; skipping");
+            return;
+        };
+        // A scratch profile is fine for playlist likes and follows, but DataDome challenges track
+        // likes from an untrusted profile — point `PPC_LIVE_WEBVIEW_DIR` at the sign-in profile
+        // (e.g. `<Desktop>\pixelplayer-pc.exe.WebView2`) to exercise the full set.
+        let scratch = std::env::var_os("PPC_LIVE_WEBVIEW_DIR").is_none();
+        let profile = std::env::var_os("PPC_LIVE_WEBVIEW_DIR")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| std::env::temp_dir().join("ppc_webview_like_test"));
+        std::env::set_var("PIXELPLAYER_WEBVIEW_DIR", &profile);
+
+        // 1) All four search sections answer for a plain query.
+        let found = soundcloud_search_all(&link, "lofi", 10).expect("search all");
+        println!(
+            "search: tracks={} albums={} playlists={} artists={}",
+            found.tracks.len(), found.albums.len(), found.playlists.len(), found.artists.len()
+        );
+        assert!(!found.tracks.is_empty(), "track search empty");
+        assert!(found.playlists.iter().all(|p| !p.is_album), "album-like sets stay out of playlists");
+        assert!(found.albums.iter().all(|p| p.is_album), "album search marks albums");
+
+        let saves = soundcloud_saves(&link).expect("saves before");
+        let liked_tracks: HashSet<String> = saves.songs.iter().map(|t| t.id.clone()).collect();
+        let liked_sets: HashSet<String> = saves
+            .playlists
+            .iter()
+            .chain(saves.albums.iter())
+            .filter(|p| !p.owned)
+            .map(|p| p.id.clone())
+            .collect();
+        let following: HashSet<String> = saves.following.iter().map(|u| u.id.clone()).collect();
+
+        let track_id = found.tracks.iter().find(|t| !liked_tracks.contains(&t.id)).map(|t| t.id.clone());
+        let playlist_id = found.playlists.iter().find(|p| !liked_sets.contains(&p.id)).map(|p| p.id.clone());
+        let album_id = found.albums.iter().find(|p| !liked_sets.contains(&p.id)).map(|p| p.id.clone());
+        let user = found
+            .artists
+            .iter()
+            .find(|u| !following.contains(&u.id) && u.id != link.user_id)
+            .cloned();
+        println!(
+            "picked: track={:?} playlist={:?} album={:?} user={:?}",
+            track_id, playlist_id, album_id, user.as_ref().map(|u| (u.id.as_str(), u.name.as_str()))
+        );
+
+        let mut checks: Vec<(&str, bool)> = Vec::new();
+        if let Some(id) = &track_id {
+            let r = soundcloud_set_track_like(&link, id, true);
+            let now = soundcloud_likes(&link).unwrap_or_default().iter().any(|t| &t.id == id);
+            println!("track like {id}: {:?} present={now}", r.as_ref().map(|_| ()).map_err(|e| e.chars().take(90).collect::<String>()));
+            checks.push(("track like appears in likes", r.is_ok() && now));
+            let r = soundcloud_set_track_like(&link, id, false);
+            let now = soundcloud_likes(&link).unwrap_or_default().iter().any(|t| &t.id == id);
+            println!("track unlike {id}: {:?} present={now}", r.as_ref().map(|_| ()).map_err(|e| e.chars().take(90).collect::<String>()));
+            checks.push(("track unlike removes from likes", r.is_ok() && !now));
+        }
+        if let Some(id) = &playlist_id {
+            let r = soundcloud_set_playlist_like(&link, id, true);
+            let now = soundcloud_saves(&link).map(|s| s.playlists.iter().any(|p| &p.id == id && !p.owned)).unwrap_or(false);
+            println!("playlist like {id}: {:?} listed={now}", r.as_ref().map(|_| ()).map_err(|e| e.chars().take(90).collect::<String>()));
+            checks.push(("liked playlist appears in Saves → Playlists", r.is_ok() && now));
+            let r = soundcloud_set_playlist_like(&link, id, false);
+            let now = soundcloud_saves(&link).map(|s| s.playlists.iter().any(|p| &p.id == id)).unwrap_or(true);
+            println!("playlist unlike {id}: {:?} listed={now}", r.as_ref().map(|_| ()).map_err(|e| e.chars().take(90).collect::<String>()));
+            checks.push(("unliked playlist leaves Saves → Playlists", r.is_ok() && !now));
+        }
+        if let Some(id) = &album_id {
+            let r = soundcloud_set_playlist_like(&link, id, true);
+            let now = soundcloud_saves(&link).map(|s| s.albums.iter().any(|p| &p.id == id && !p.owned)).unwrap_or(false);
+            println!("album like {id}: {:?} listed={now}", r.as_ref().map(|_| ()).map_err(|e| e.chars().take(90).collect::<String>()));
+            checks.push(("liked album appears in Saves → Albums", r.is_ok() && now));
+            let r = soundcloud_set_playlist_like(&link, id, false);
+            let now = soundcloud_saves(&link).map(|s| s.albums.iter().any(|p| &p.id == id)).unwrap_or(true);
+            println!("album unlike {id}: {:?} listed={now}", r.as_ref().map(|_| ()).map_err(|e| e.chars().take(90).collect::<String>()));
+            checks.push(("unliked album leaves Saves → Albums", r.is_ok() && !now));
+        }
+        if let Some(u) = &user {
+            let r = soundcloud_set_follow(&link, &u.id, true);
+            let now = soundcloud_saves(&link).map(|s| s.following.iter().any(|x| x.id == u.id)).unwrap_or(false);
+            println!("follow {}: {:?} listed={now}", u.id, r.as_ref().map(|_| ()).map_err(|e| e.chars().take(90).collect::<String>()));
+            checks.push(("followed artist appears in Saves → Following", r.is_ok() && now));
+            let r = soundcloud_set_follow(&link, &u.id, false);
+            let now = soundcloud_saves(&link).map(|s| s.following.iter().any(|x| x.id == u.id)).unwrap_or(true);
+            println!("unfollow {}: {:?} listed={now}", u.id, r.as_ref().map(|_| ()).map_err(|e| e.chars().take(90).collect::<String>()));
+            checks.push(("unfollowed artist leaves Saves → Following", r.is_ok() && !now));
+        }
+        // Belt and braces: leave the account exactly as it was even if a toggle failed half-way.
+        if let Some(id) = &track_id {
+            let _ = soundcloud_set_track_like(&link, id, false);
+        }
+        for id in [&playlist_id, &album_id].into_iter().flatten() {
+            let _ = soundcloud_set_playlist_like(&link, id, false);
+        }
+        if let Some(u) = &user {
+            let _ = soundcloud_set_follow(&link, &u.id, false);
+        }
+        if scratch {
+            let _ = std::fs::remove_dir_all(&profile);
+        }
+        for (what, ok) in &checks {
+            println!("  [{}] {what}", if *ok { "ok" } else { "FAIL" });
+        }
+        assert!(checks.len() >= 4, "search did not yield enough fresh targets: {checks:?}");
+        assert!(checks.iter().all(|(_, ok)| *ok), "like/follow sync checks failed: {checks:?}");
     }
 }

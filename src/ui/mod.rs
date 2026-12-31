@@ -6,42 +6,87 @@ pub mod lyrics_page;
 pub mod mini;
 pub mod now_playing;
 pub mod overlays;
+pub mod scene;
 pub mod search;
 pub mod topbar;
 pub mod welcome;
 
 use crate::app::{Page, PixelPlayer};
 use crate::covers::paint_cover_id;
-use crate::theme::{self, mix};
 use crate::widgets::*;
 use eframe::egui::{self, pos2, vec2, Align2, Color32, Context, Rect, Ui};
+
+/// Draw one of the three tab pages (Home / Search / Saves) inside its own child `Ui` so the
+/// whole interior can be faded with `set_opacity` and shifted by `dy` during a tab switch.
+/// Widgets keep stable ids per page; the outgoing page is drawn disabled so it ignores input.
+fn draw_tab_page(
+    app: &mut PixelPlayer,
+    ui: &mut Ui,
+    page: Page,
+    rect: Rect,
+    dy: f32,
+    alpha: f32,
+    interactive: bool,
+) {
+    if alpha <= 0.002 {
+        return;
+    }
+    let saved = app.page;
+    app.page = page;
+    let shifted = rect.translate(vec2(0.0, dy));
+    let mut builder = egui::UiBuilder::new()
+        .max_rect(shifted)
+        .id_salt(("pp-tab-page", page as u8));
+    if !interactive {
+        builder = builder.disabled();
+    }
+    let mut child = ui.new_child(builder);
+    child.set_opacity(alpha);
+    match page {
+        Page::Home => app.draw_home(&mut child, shifted),
+        Page::Search => app.draw_search(&mut child, shifted),
+        Page::Library => app.draw_library(&mut child, shifted),
+        _ => {}
+    }
+    app.page = saved;
+}
 
 pub fn draw(app: &mut PixelPlayer, ctx: &Context) {
     let page = app.page;
     let scheme = app.scheme;
-    let bg = match page {
-        Page::Home | Page::Search => scheme.bg,
-        Page::Library => scheme.lib_bg,
-        Page::NowPlaying => scheme.np_bg,
-        Page::Lyrics => scheme.bg,
+    let now = ctx.input(|i| i.time);
+    app.scene.observe(page, now, &app.scheme);
+
+    let chrome = matches!(page, Page::Home | Page::Search | Page::Library);
+    let trans = app.scene.active();
+    // Backdrop: the usual two-stop gradient, with per-tab states; on a tab switch both stops
+    // and the base fill morph toward the new tab's state over 1 s.
+    let target_look = scene::BgLook::for_tab(page, &scheme);
+    let look = if trans {
+        scene::BgLook::blend(
+            &app.scene.from_look,
+            &target_look,
+            scene::ease_bg(app.scene.bg_progress(now)),
+        )
+    } else {
+        target_look
     };
+    let bg = look.base;
+    let from_page = app.scene.from();
+    let from_alpha = app.scene.from_alpha;
+    let from_dy = app.scene.from_dy;
+    let content_t = scene::ease_content(app.scene.content_progress(now));
+    let fade_t = scene::ease_content(app.scene.fade_progress(now));
+
     egui::CentralPanel::default()
         .frame(egui::Frame::none().fill(bg))
         .show(ctx, |ui| {
             let full = ui.max_rect();
-            if page != Page::Lyrics {
-                gradient_rect(
-                    ui.painter(),
-                    full,
-                    mix(bg, scheme.primary, 0.055),
-                    mix(bg, theme::BLACK, 0.32),
-                );
-            }
+            gradient_rect(ui.painter(), full, look.top, look.bottom);
             let w = full.width();
             let h = full.height();
             let pad = ((w - 1240.0) / 2.0).max(32.0);
             let topbar = Rect::from_min_max(pos2(pad, 16.0), pos2(w - pad, 74.0));
-            let chrome = matches!(page, Page::Home | Page::Search | Page::Library);
             let show_mini = chrome && app.now.is_some();
             let mini_w = (w - 64.0).min(920.0);
             let mini_rect = Rect::from_min_size(pos2((w - mini_w) / 2.0, h - 22.0 - 84.0), vec2(mini_w, 84.0));
@@ -50,17 +95,18 @@ pub fn draw(app: &mut PixelPlayer, ctx: &Context) {
             let content = Rect::from_min_max(pos2(pad, topbar.bottom() + 10.0), pos2(w - pad, content_bottom));
 
             match page {
-                Page::Home => {
+                Page::Home | Page::Search | Page::Library => {
                     topbar::draw(app, ui, topbar);
-                    app.draw_home(ui, content);
-                }
-                Page::Search => {
-                    topbar::draw(app, ui, topbar);
-                    app.draw_search(ui, content);
-                }
-                Page::Library => {
-                    topbar::draw(app, ui, topbar);
-                    app.draw_library(ui, content);
+                    if trans {
+                        // Outgoing interior slides down and fades out; incoming rises from below
+                        // and fades in. Opacity finishes in ~0.333 s, the slide in 0.5 s.
+                        let out_alpha = from_alpha * (1.0 - fade_t);
+                        let out_dy = from_dy + (scene::CONTENT_SLIDE - from_dy) * content_t;
+                        draw_tab_page(app, ui, from_page, content, out_dy, out_alpha, false);
+                        draw_tab_page(app, ui, page, content, scene::CONTENT_SLIDE * (1.0 - content_t), fade_t, true);
+                    } else {
+                        draw_tab_page(app, ui, page, content, 0.0, 1.0, true);
+                    }
                 }
                 Page::NowPlaying => app.draw_now_playing(ui, full),
                 Page::Lyrics => app.draw_lyrics(ui, full, bg),
@@ -70,6 +116,11 @@ pub fn draw(app: &mut PixelPlayer, ctx: &Context) {
             }
         });
     overlays::draw(app, ctx);
+
+    app.scene.tick(now);
+    if app.scene.active() {
+        ctx.request_repaint();
+    }
 }
 
 /// Small round album thumb with a graceful fallback (primary-tinted tile + note icon).
@@ -268,13 +319,51 @@ mod headless_tests {
         app.page = Page::Home;
         run_frame(&ctx, &mut app, 1140.0, 620.0, 0.1);
 
-        // Search: remote rows render above local results while typing.
+        // Search: remote rows render above local results while typing, and each section tile opens
+        // its own list (songs, albums, playlists, artists).
         app.page = Page::Search;
         app.search_query = "lofi".into();
         app.search_remote.query = "lofi".into();
         app.search_remote.provider = Some(Provider::SoundCloud);
         app.search_remote.tracks = vec![track("t1", "Lofi Beat"), track("t2", "Rainy Tape")];
-        run_frame(&ctx, &mut app, 1140.0, 620.0, 0.2);
+        app.search_remote.albums = vec![RemotePlaylist {
+            provider: Provider::SoundCloud,
+            id: "al1".into(),
+            name: "Lofi Album".into(),
+            owner: "Artist".into(),
+            track_count: 9,
+            is_album: true,
+            ..Default::default()
+        }];
+        app.search_remote.playlists = vec![RemotePlaylist {
+            provider: Provider::SoundCloud,
+            id: "pl9".into(),
+            name: "Lofi Mix".into(),
+            owner: "Curator".into(),
+            track_count: 23,
+            ..Default::default()
+        }];
+        app.search_remote.artists = vec![crate::accounts::RemoteUser {
+            id: "u1".into(),
+            name: "Toby Fox".into(),
+            permalink_url: "https://soundcloud.com/tobyfox-music".into(),
+            followers: 67_080,
+            track_count: 406,
+            ..Default::default()
+        }];
+        for (i, sec) in [
+            crate::app::SearchSection::Songs,
+            crate::app::SearchSection::Albums,
+            crate::app::SearchSection::Playlists,
+            crate::app::SearchSection::Artists,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            app.search_section = sec;
+            run_frame(&ctx, &mut app, 1140.0, 620.0, 0.15 + i as f64 * 0.01);
+            run_frame(&ctx, &mut app, 900.0, 560.0, 0.16 + i as f64 * 0.01);
+        }
 
         // Library → Cloud: provider sections, playlist grid, then playlist detail.
         app.page = Page::Library;
@@ -283,6 +372,7 @@ mod headless_tests {
         app.open_cloud_playlist = Some(OpenCloudPlaylist {
             provider: Provider::SoundCloud,
             playlist,
+            artist: None,
             tracks: vec![track("t1", "Lofi Beat"), track("t2", "Rainy Tape")],
             loading: false,
             error: None,
@@ -365,14 +455,15 @@ mod headless_tests {
         app.cloud_sc.likes = vec![track.clone()];
         app.cloud_sc.playlists = vec![pl("p1", "My mix", true, false), pl("p2", "Saved set", false, false)];
         app.cloud_sc.albums = vec![pl("a1", "UNDERTALE Soundtrack", false, true)];
-        app.cloud_sc.following = vec![RemoteUser {
+        let toby = RemoteUser {
             id: "882474463".into(),
             name: "Toby Fox".into(),
             permalink_url: "https://soundcloud.com/tobyfox-music".into(),
             followers: 67_080,
             track_count: 406,
             ..Default::default()
-        }];
+        };
+        app.cloud_sc.following = vec![toby.clone()];
         app.page = Page::Library;
         for (i, tab) in [SavesTab::Songs, SavesTab::Playlists, SavesTab::Albums, SavesTab::Following].into_iter().enumerate() {
             app.saves_tab = tab;
@@ -405,11 +496,86 @@ mod headless_tests {
         app.open_cloud_playlist = Some(crate::app::OpenCloudPlaylist {
             provider: Provider::SoundCloud,
             playlist: owned,
-            tracks: vec![track],
+            artist: None,
+            tracks: vec![track.clone()],
             loading: false,
             error: None,
         });
         run_frame(&ctx, &mut app, 1140.0, 620.0, 0.9);
         run_frame(&ctx, &mut app, 900.0, 560.0, 1.0);
+        // Someone else's playlist: detail header shows the Like pill instead of Add tracks.
+        app.open_cloud_playlist = Some(crate::app::OpenCloudPlaylist {
+            provider: Provider::SoundCloud,
+            playlist: pl("p2", "Saved set", false, false),
+            artist: None,
+            tracks: vec![track.clone()],
+            loading: false,
+            error: None,
+        });
+        run_frame(&ctx, &mut app, 1140.0, 620.0, 1.1);
+        // Artist detail opened from Search → Artists / Saves → Following.
+        app.open_cloud_playlist = Some(crate::app::OpenCloudPlaylist {
+            provider: Provider::SoundCloud,
+            playlist: RemotePlaylist {
+                provider: Provider::SoundCloud,
+                id: toby.id.clone(),
+                name: toby.name.clone(),
+                owner: "soundcloud.com/tobyfox-music".into(),
+                track_count: 406,
+                ..Default::default()
+            },
+            artist: Some(toby),
+            tracks: vec![track],
+            loading: false,
+            error: None,
+        });
+        run_frame(&ctx, &mut app, 1140.0, 620.0, 1.2);
+        run_frame(&ctx, &mut app, 900.0, 560.0, 1.3);
+    }
+
+    #[test]
+    fn tab_switch_transition_draws_both_pages_and_settles() {
+        let ctx = Context::default();
+        let mut app = PixelPlayer::headless(&ctx);
+        app.finish_onboarding();
+        for (w, h) in [(1140.0, 620.0), (900.0, 560.0)] {
+            app.page = Page::Home;
+            run_frame(&ctx, &mut app, w, h, 0.0);
+            assert!(!app.scene.active(), "first frame only seeds the scene");
+            // Home -> Search: transition starts on the next drawn frame.
+            app.page = Page::Search;
+            run_frame(&ctx, &mut app, w, h, 0.1);
+            assert!(app.scene.active());
+            assert_eq!(app.scene.from(), Page::Home);
+            // Mid-switch: outgoing fading/sliding, incoming rising (both pages drawn).
+            run_frame(&ctx, &mut app, w, h, 0.35);
+            assert!(app.scene.active());
+            // Content done at +0.5 s, background keeps morphing until +1.0 s.
+            run_frame(&ctx, &mut app, w, h, 0.65);
+            assert!(app.scene.active());
+            run_frame(&ctx, &mut app, w, h, 1.2);
+            assert!(!app.scene.active(), "background morph ends after 1 s");
+            // Search -> Saves -> interrupted by Home mid-switch.
+            app.page = Page::Library;
+            run_frame(&ctx, &mut app, w, h, 1.3);
+            assert!(app.scene.active());
+            run_frame(&ctx, &mut app, w, h, 1.45);
+            app.page = Page::Home;
+            run_frame(&ctx, &mut app, w, h, 1.6);
+            assert!(app.scene.active());
+            assert_eq!(app.scene.from(), Page::Library);
+            assert_eq!(app.scene.to(), Page::Home);
+            run_frame(&ctx, &mut app, w, h, 1.85);
+            run_frame(&ctx, &mut app, w, h, 2.3);
+            run_frame(&ctx, &mut app, w, h, 2.7);
+            assert!(!app.scene.active(), "interrupted switch still settles within 1 s");
+            // Leaving the tabs to Now Playing snaps without a transition.
+            app.page = Page::NowPlaying;
+            run_frame(&ctx, &mut app, w, h, 2.8);
+            assert!(!app.scene.active());
+            app.page = Page::Home;
+            run_frame(&ctx, &mut app, w, h, 2.9);
+            assert!(!app.scene.active());
+        }
     }
 }

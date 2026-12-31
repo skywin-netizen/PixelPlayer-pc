@@ -47,6 +47,61 @@ pub enum SavesTab {
     Following,
 }
 
+/// Section tiles on the Search page, shown as soon as a query has results.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum SearchSection {
+    #[default]
+    Songs,
+    Albums,
+    Playlists,
+    Artists,
+}
+
+/// A SoundCloud like / follow change queued for the background sync worker. The UI applies the
+/// change locally right away, then the worker sends the real write through the hidden WebView.
+#[derive(Clone)]
+pub enum ScSyncOp {
+    TrackLike { track: RemoteTrack, liked: bool },
+    PlaylistLike { playlist: RemotePlaylist, liked: bool },
+    Follow { user: RemoteUser, following: bool },
+}
+
+/// One queued sync job: the write plus the account link captured when the user acted.
+pub struct ScSyncJob {
+    pub link: Link,
+    pub op: ScSyncOp,
+}
+
+/// Outcome of a queued sync write, drained by `poll_cloud`.
+pub struct ScSyncMsg {
+    pub op: ScSyncOp,
+    pub result: Result<(), String>,
+}
+
+/// Toast shown once SoundCloud accepts a queued like / follow write.
+fn sync_done_text(op: &ScSyncOp) -> String {
+    match op {
+        ScSyncOp::TrackLike { liked: true, .. } => "Liked on SoundCloud · saved to Saves".to_owned(),
+        ScSyncOp::TrackLike { liked: false, .. } => "Removed from your SoundCloud likes".to_owned(),
+        ScSyncOp::PlaylistLike { playlist, liked: true } => {
+            if playlist.is_album {
+                format!("Album “{}” liked on SoundCloud", playlist.name)
+            } else {
+                format!("Playlist “{}” liked on SoundCloud", playlist.name)
+            }
+        }
+        ScSyncOp::PlaylistLike { playlist, liked: false } => {
+            if playlist.is_album {
+                format!("Album “{}” removed from likes", playlist.name)
+            } else {
+                format!("Playlist “{}” removed from likes", playlist.name)
+            }
+        }
+        ScSyncOp::Follow { user, following: true } => format!("Following {} on SoundCloud", user.name),
+        ScSyncOp::Follow { user, following: false } => format!("Unfollowed {}", user.name),
+    }
+}
+
 /// What the playlist dialog is doing: creating a new set, or appending tracks to one.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PlaylistDialogMode {
@@ -151,11 +206,13 @@ impl CloudLib {
     }
 }
 
-/// A cloud playlist opened from the Cloud tab (tracks are fetched on demand).
+/// A cloud playlist or artist opened from the Cloud tab / Search / Saves (tracks are fetched on
+/// demand). When `artist` is set the view lists that SoundCloud user's tracks instead of a set.
 #[derive(Clone)]
 pub struct OpenCloudPlaylist {
     pub provider: Provider,
     pub playlist: RemotePlaylist,
+    pub artist: Option<RemoteUser>,
     pub tracks: Vec<RemoteTrack>,
     pub loading: bool,
     pub error: Option<String>,
@@ -191,11 +248,11 @@ pub struct CloudPlaylistMsg {
 pub struct CloudSearchMsg {
     seq: u64,
     provider: Provider,
-    result: Result<(Vec<RemoteTrack>, Vec<RemotePlaylist>), String>,
+    result: Result<crate::accounts::SearchResults, String>,
 }
 
-/// In-app Search mirroring the provider's own search (SoundCloud `/search/tracks`, Spotify
-/// `/v1/search`), debounced and dispatched on a worker thread.
+/// In-app Search mirroring the provider's own search (SoundCloud `/search/{tracks,albums,playlists,users}`,
+/// Spotify `/v1/search`), debounced and dispatched on a worker thread.
 #[derive(Default)]
 pub struct RemoteSearch {
     /// Last dispatched query.
@@ -204,9 +261,25 @@ pub struct RemoteSearch {
     pub loading: bool,
     pub error: Option<String>,
     pub tracks: Vec<RemoteTrack>,
+    pub albums: Vec<RemotePlaylist>,
     pub playlists: Vec<RemotePlaylist>,
+    pub artists: Vec<RemoteUser>,
     pub seq: u64,
     pub rx: Option<Receiver<CloudSearchMsg>>,
+}
+
+impl RemoteSearch {
+    fn clear_results(&mut self) {
+        self.tracks.clear();
+        self.albums.clear();
+        self.playlists.clear();
+        self.artists.clear();
+    }
+
+    /// True when the stored results belong to `provider` and nothing from another one is shown.
+    pub fn results_for(&self, provider: Option<Provider>) -> bool {
+        provider.is_some() && self.provider == provider
+    }
 }
 
 fn safe_id_str(s: &str) -> String {
@@ -272,6 +345,8 @@ pub struct PixelPlayer {
     pub lib_tab: LibTab,
     /// Saves page sub-tab (SoundCloud connected).
     pub saves_tab: SavesTab,
+    /// Active Search section tile (Songs / Albums / Playlists / Artists).
+    pub search_section: SearchSection,
     /// Playlist create / add-tracks modal.
     pub playlist_dialog: Option<PlaylistDialog>,
     pub playlist_save_rx: Option<Receiver<PlaylistSaveMsg>>,
@@ -362,6 +437,8 @@ pub struct PixelPlayer {
     pub handoff: Arc<AtomicBool>,
     /// Animated nav indicator (active pill / hover stretch) shared across frames.
     pub nav_anim: crate::ui::topbar::NavAnim,
+    /// Tab-switch transition: background glow morph + content slide/fade.
+    pub scene: crate::ui::scene::SceneAnim,
     /// First-run welcome overlay state and the account connect worker handle.
     pub welcome: WelcomeState,
     /// Baked gradient + glow texture for the welcome overlay, rebuilt only on resize.
@@ -381,6 +458,9 @@ pub struct PixelPlayer {
     pub cloud_play_rx: Option<Receiver<CloudPlayResult>>,
     pub cloud_play_seq: u64,
     pub cloud_loading: bool,
+    /// Background worker that serialises SoundCloud like / follow writes.
+    pub sync_tx: Option<mpsc::Sender<ScSyncJob>>,
+    pub sync_rx: Option<Receiver<ScSyncMsg>>,
     /// Remote search state for the Search page.
     pub search_remote: RemoteSearch,
     pub search_dirty: bool,
@@ -501,11 +581,45 @@ impl PixelPlayer {
             .unwrap_or(0x9E3779B97F4A7C15)
             | 1;
 
+        // SoundCloud like / follow writes are serialised on one worker: each one drives the hidden
+        // WebView, so they must not overlap, and optimistic UI state is reconciled from here.
+        let (sync_tx, sync_rx) = {
+            let (job_tx, job_rx) = mpsc::channel::<ScSyncJob>();
+            let (msg_tx, msg_rx) = mpsc::channel::<ScSyncMsg>();
+            let ctx_w = ctx.clone();
+            let spawned = std::thread::Builder::new()
+                .name("pp-sc-sync".into())
+                .spawn(move || {
+                    while let Ok(job) = job_rx.recv() {
+                        let result = match &job.op {
+                            ScSyncOp::TrackLike { track, liked } => {
+                                crate::accounts::soundcloud_set_track_like(&job.link, &track.id, *liked)
+                            }
+                            ScSyncOp::PlaylistLike { playlist, liked } => {
+                                crate::accounts::soundcloud_set_playlist_like(&job.link, &playlist.id, *liked)
+                            }
+                            ScSyncOp::Follow { user, following } => {
+                                crate::accounts::soundcloud_set_follow(&job.link, &user.id, *following)
+                            }
+                        };
+                        if msg_tx.send(ScSyncMsg { op: job.op, result }).is_err() {
+                            break;
+                        }
+                        ctx_w.request_repaint();
+                    }
+                });
+            match spawned {
+                Ok(_) => (Some(job_tx), Some(msg_rx)),
+                Err(_) => (None, None),
+            }
+        };
+
         let mut app = Self {
             page: Page::Home,
             prev_page: Page::Home,
             lib_tab: LibTab::Songs,
             saves_tab: SavesTab::Songs,
+            search_section: SearchSection::Songs,
             playlist_dialog: None,
             playlist_save_rx: None,
             playlist_save_seq: 0,
@@ -578,6 +692,7 @@ impl PixelPlayer {
             session_saved_at: Instant::now(),
             handoff,
             nav_anim: crate::ui::topbar::NavAnim::default(),
+            scene: crate::ui::scene::SceneAnim::default(),
             welcome: WelcomeState::default(),
             welcome_bg: None,
             accounts,
@@ -591,6 +706,8 @@ impl PixelPlayer {
             cloud_play_rx: None,
             cloud_play_seq: 0,
             cloud_loading: false,
+            sync_tx,
+            sync_rx,
             search_remote: RemoteSearch::default(),
             search_dirty: false,
             search_last_query: String::new(),
@@ -829,8 +946,7 @@ impl PixelPlayer {
         self.search_remote.provider = None;
         self.search_remote.loading = false;
         self.search_remote.error = None;
-        self.search_remote.tracks.clear();
-        self.search_remote.playlists.clear();
+        self.search_remote.clear_results();
         self.search_remote.rx = None;
     }
 
@@ -847,8 +963,7 @@ impl PixelPlayer {
         self.search_remote.loading = true;
         self.search_remote.error = None;
         if stale_query || prev_provider != Some(provider) {
-            self.search_remote.tracks.clear();
-            self.search_remote.playlists.clear();
+            self.search_remote.clear_results();
         }
         let (tx, rx) = mpsc::channel();
         let ctx2 = ctx.clone();
@@ -857,9 +972,7 @@ impl PixelPlayer {
             .name("pp-search".into())
             .spawn(move || {
                 let result = match provider {
-                    Provider::SoundCloud => {
-                        crate::accounts::soundcloud_search(&link, &q, 30).map(|t| (t, Vec::new()))
-                    }
+                    Provider::SoundCloud => crate::accounts::soundcloud_search_all(&link, &q, 30),
                     Provider::Spotify => {
                         let mut link = link;
                         crate::accounts::spotify_token(&mut link)
@@ -878,17 +991,72 @@ impl PixelPlayer {
         }
     }
 
-    /// Open a cloud playlist in the Library → Cloud tab and start fetching its tracks.
+    /// Open a cloud playlist / album detail and start fetching its tracks.
     pub fn open_cloud_playlist(&mut self, ctx: &Context, provider: Provider, playlist: RemotePlaylist, autoplay: bool) {
         self.cloud_autoplay = autoplay;
         self.open_cloud_playlist = Some(OpenCloudPlaylist {
             provider,
             playlist: playlist.clone(),
+            artist: None,
             tracks: Vec::new(),
             loading: true,
             error: None,
         });
         self.spawn_open_cloud_playlist(ctx, provider, &playlist.id);
+    }
+
+    /// Open a SoundCloud artist's uploads in the same detail frame as a playlist. Reached from
+    /// Search → Artists (and its Follow button is mirrored there).
+    pub fn open_cloud_artist(&mut self, ctx: &Context, user: RemoteUser) {
+        let mut sub = user
+            .permalink_url
+            .trim_start_matches("https://")
+            .trim_start_matches("http://")
+            .trim_start_matches("soundcloud.com/")
+            .trim_end_matches('/')
+            .to_owned();
+        if sub.is_empty() {
+            sub = "SoundCloud artist".to_owned();
+        }
+        let playlist = RemotePlaylist {
+            provider: Provider::SoundCloud,
+            id: user.id.clone(),
+            name: user.name.clone(),
+            owner: sub,
+            track_count: user.track_count,
+            artwork: user.avatar.clone(),
+            uri: user.permalink_url.clone(),
+            is_album: false,
+            owned: false,
+        };
+        self.cloud_autoplay = false;
+        self.open_cloud_playlist = Some(OpenCloudPlaylist {
+            provider: Provider::SoundCloud,
+            playlist: playlist.clone(),
+            artist: Some(user),
+            tracks: Vec::new(),
+            loading: true,
+            error: None,
+        });
+        self.spawn_open_cloud_playlist(ctx, Provider::SoundCloud, &playlist.id);
+    }
+
+    /// Open a playlist / album found in Search: jump to the Saves page detail when SoundCloud is
+    /// linked (Saves replaces the local Library), otherwise fall back to Library → Cloud.
+    pub fn open_remote_playlist(&mut self, ctx: &Context, provider: Provider, playlist: RemotePlaylist) {
+        self.album_open = None;
+        self.artist_open = None;
+        self.sort_menu = false;
+        self.menu = None;
+        if provider == Provider::SoundCloud && self.saves_active() {
+            self.page = Page::Library;
+            self.saves_tab = if playlist.is_album { SavesTab::Albums } else { SavesTab::Playlists };
+        } else {
+            self.lib_tab = LibTab::Cloud;
+            self.page = Page::Library;
+            self.saves_tab = if playlist.is_album { SavesTab::Albums } else { SavesTab::Playlists };
+        }
+        self.open_cloud_playlist(ctx, provider, playlist, false);
     }
 
     fn spawn_open_cloud_playlist(&mut self, ctx: &Context, provider: Provider, playlist_id: &str) {
@@ -902,6 +1070,7 @@ impl PixelPlayer {
         self.open_cloud_seq += 1;
         let seq = self.open_cloud_seq;
         let pid = playlist_id.to_owned();
+        let artist = self.open_cloud_playlist.as_ref().and_then(|o| o.artist.clone()).map(|u| u.id);
         let (tx, rx) = mpsc::channel();
         let ctx2 = ctx.clone();
         let spawned = std::thread::Builder::new()
@@ -911,7 +1080,10 @@ impl PixelPlayer {
                 move || {
                     let call_id = pid.clone();
                     let result = match provider {
-                        Provider::SoundCloud => crate::accounts::soundcloud_playlist_tracks(&link, &call_id),
+                        Provider::SoundCloud => match &artist {
+                            Some(uid) => crate::accounts::soundcloud_user_tracks(&link, uid),
+                            None => crate::accounts::soundcloud_playlist_tracks(&link, &call_id),
+                        },
                         Provider::Spotify => {
                             let mut link = link;
                             crate::accounts::spotify_token(&mut link)
@@ -1349,14 +1521,15 @@ impl PixelPlayer {
                 self.search_remote.rx = None;
                 self.search_remote.loading = false;
                 match m.result {
-                    Ok((tracks, playlists)) => {
-                        self.search_remote.tracks = tracks;
-                        self.search_remote.playlists = playlists;
+                    Ok(res) => {
+                        self.search_remote.tracks = res.tracks;
+                        self.search_remote.albums = res.albums;
+                        self.search_remote.playlists = res.playlists;
+                        self.search_remote.artists = res.artists;
                         self.search_remote.error = None;
                     }
                     Err(e) => {
-                        self.search_remote.tracks.clear();
-                        self.search_remote.playlists.clear();
+                        self.search_remote.clear_results();
                         self.search_remote.error = Some(e);
                     }
                 }
@@ -1433,6 +1606,29 @@ impl PixelPlayer {
             }
         } else if sp_gone {
             self.spotify_rx = None;
+        }
+
+        // 7) SoundCloud like / follow writes: confirm with a toast, or roll the optimistic state back
+        loop {
+            let msg = match self.sync_rx.as_ref().map(|rx| rx.try_recv()) {
+                Some(Ok(m)) => m,
+                Some(Err(mpsc::TryRecvError::Empty)) | None => break,
+                Some(Err(mpsc::TryRecvError::Disconnected)) => {
+                    self.sync_rx = None;
+                    self.sync_tx = None;
+                    break;
+                }
+            };
+            match msg.result {
+                Ok(()) => {
+                    let text = sync_done_text(&msg.op);
+                    self.toast(text);
+                }
+                Err(e) => {
+                    self.apply_sc_sync(&msg.op, false);
+                    self.toast(format!("SoundCloud: {e}"));
+                }
+            }
         }
     }
 
@@ -1731,6 +1927,7 @@ impl PixelPlayer {
         self.cloud_play_seq += 1;
         self.open_cloud_seq += 1;
         self.saves_tab = SavesTab::Songs;
+        self.search_section = SearchSection::Songs;
         self.playlist_dialog = None;
         self.playlist_save_rx = None;
         self.playlist_save_seq += 1;
@@ -2448,10 +2645,23 @@ impl PixelPlayer {
     }
 
     pub fn is_favorite(&self, song: &Song) -> bool {
+        if song.cloud {
+            // Stream-cache entries mirror the SoundCloud like, not the folder favourites list.
+            return self
+                .cloud_track_for_song(song)
+                .map(|t| self.is_track_liked(&t))
+                .unwrap_or(false);
+        }
         self.favorites.contains(&song.path)
     }
 
     pub fn toggle_favorite(&mut self, song: &Song) {
+        if song.cloud {
+            if let Some(track) = self.cloud_track_for_song(song) {
+                self.toggle_track_like(&track);
+            }
+            return;
+        }
         if self.favorites.contains(&song.path) {
             self.favorites.remove(&song.path);
         } else {
@@ -2461,6 +2671,153 @@ impl PixelPlayer {
         v.sort();
         self.settings.favorites = v;
         self.settings.save();
+    }
+
+    /// The SoundCloud track behind a stream-cache `Song` (matches `sc-<id>.pending|m4a|mp3`).
+    fn cloud_track_for_song(&self, song: &Song) -> Option<RemoteTrack> {
+        if !song.cloud {
+            return None;
+        }
+        let cq = self.cloud_queue.as_ref()?;
+        if cq.provider != Provider::SoundCloud {
+            return None;
+        }
+        let cur = cq.current()?;
+        let stem = format!("sc-{}.", safe_id_str(&cur.id));
+        let matches = std::path::Path::new(&song.path)
+            .file_name()
+            .and_then(|f| f.to_str())
+            .map(|f| f.starts_with(&stem))
+            .unwrap_or(false);
+        matches.then(|| cur.clone())
+    }
+
+    // ───────────────────── SoundCloud like / follow sync ─────────────────────
+
+    pub fn is_track_liked(&self, track: &RemoteTrack) -> bool {
+        self.cloud(track.provider).likes.iter().any(|t| t.id == track.id)
+    }
+
+    /// A liked playlist / album is any SoundCloud set in the library that the user does not own.
+    pub fn is_playlist_liked(&self, pl: &RemotePlaylist) -> bool {
+        if pl.provider != Provider::SoundCloud {
+            return false;
+        }
+        let lib = self.cloud(Provider::SoundCloud);
+        lib.playlists
+            .iter()
+            .chain(lib.albums.iter())
+            .any(|p| p.id == pl.id && !p.owned)
+    }
+
+    pub fn is_following(&self, user_id: &str) -> bool {
+        self.cloud(Provider::SoundCloud).following.iter().any(|u| u.id == user_id)
+    }
+
+    fn set_track_liked_local(&mut self, track: &RemoteTrack, liked: bool) {
+        let lib = self.cloud_mut(track.provider);
+        if liked {
+            if !lib.likes.iter().any(|t| t.id == track.id) {
+                lib.likes.insert(0, track.clone());
+            }
+        } else {
+            lib.likes.retain(|t| t.id != track.id);
+        }
+    }
+
+    fn set_playlist_liked_local(&mut self, pl: &RemotePlaylist, liked: bool) {
+        let lib = self.cloud_mut(Provider::SoundCloud);
+        let list = if pl.is_album { &mut lib.albums } else { &mut lib.playlists };
+        if liked {
+            if !list.iter().any(|p| p.id == pl.id) {
+                let mut copy = pl.clone();
+                copy.owned = false;
+                // Own sets lead the merged list; freshly liked sets slot in right after them.
+                let at = list.iter().take_while(|x| x.owned).count();
+                list.insert(at.min(list.len()), copy);
+            }
+        } else {
+            // Unlike never drops a set the user owns (it was never a like).
+            list.retain(|p| p.id != pl.id || p.owned);
+        }
+    }
+
+    fn set_following_local(&mut self, user: &RemoteUser, following: bool) {
+        let lib = self.cloud_mut(Provider::SoundCloud);
+        if following {
+            if !lib.following.iter().any(|u| u.id == user.id) {
+                lib.following.insert(0, user.clone());
+            }
+        } else {
+            lib.following.retain(|u| u.id != user.id);
+        }
+    }
+
+    /// Apply (or, with `on == false`, roll back) one queued sync op on the local cloud state.
+    fn apply_sc_sync(&mut self, op: &ScSyncOp, on: bool) {
+        match op {
+            ScSyncOp::TrackLike { track, liked } => {
+                self.set_track_liked_local(track, if on { *liked } else { !*liked });
+            }
+            ScSyncOp::PlaylistLike { playlist, liked } => {
+                self.set_playlist_liked_local(playlist, if on { *liked } else { !*liked });
+            }
+            ScSyncOp::Follow { user, following } => {
+                self.set_following_local(user, if on { *following } else { !*following });
+            }
+        }
+    }
+
+    fn enqueue_sync(&mut self, op: ScSyncOp) -> bool {
+        let Some(link) = self.accounts.link(Provider::SoundCloud).cloned() else {
+            self.toast("SoundCloud is not connected");
+            return false;
+        };
+        let Some(tx) = &self.sync_tx else {
+            self.toast("SoundCloud sync worker is not running");
+            return false;
+        };
+        if tx.send(ScSyncJob { link, op }).is_err() {
+            self.toast("SoundCloud sync worker is not running");
+            return false;
+        }
+        true
+    }
+
+    /// Heart on a remote track (player heart, Saves rows, Search rows, playlist tracks).
+    pub fn toggle_track_like(&mut self, track: &RemoteTrack) {
+        if track.provider != Provider::SoundCloud || track.id.trim().is_empty() {
+            return;
+        }
+        let liked = !self.is_track_liked(track);
+        self.set_track_liked_local(track, liked);
+        if !self.enqueue_sync(ScSyncOp::TrackLike { track: track.clone(), liked }) {
+            self.set_track_liked_local(track, !liked);
+        }
+    }
+
+    /// Like / unlike a SoundCloud playlist or album (same endpoint on SoundCloud's side).
+    pub fn toggle_playlist_like(&mut self, pl: &RemotePlaylist) {
+        if pl.provider != Provider::SoundCloud || pl.id.trim().is_empty() {
+            return;
+        }
+        let liked = !self.is_playlist_liked(pl);
+        self.set_playlist_liked_local(pl, liked);
+        if !self.enqueue_sync(ScSyncOp::PlaylistLike { playlist: pl.clone(), liked }) {
+            self.set_playlist_liked_local(pl, !liked);
+        }
+    }
+
+    /// Follow / unfollow a SoundCloud artist.
+    pub fn toggle_follow(&mut self, user: &RemoteUser) {
+        if user.id.trim().is_empty() {
+            return;
+        }
+        let following = !self.is_following(&user.id);
+        self.set_following_local(user, following);
+        if !self.enqueue_sync(ScSyncOp::Follow { user: user.clone(), following }) {
+            self.set_following_local(user, !following);
+        }
     }
 
     pub fn set_volume(&mut self, v: f32) {
@@ -3057,5 +3414,71 @@ mod tests {
         assert_eq!(reread.title, "Edited Title");
         assert_eq!(reread.artist, "Pastel Ghost");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sc_sync_optimistic_state_rolls_back_and_keeps_owned_playlists() {
+        let ctx = eframe::egui::Context::default();
+        let mut app = PixelPlayer::headless(&ctx);
+        let track = RemoteTrack {
+            provider: Provider::SoundCloud,
+            id: "t1".into(),
+            title: "T".into(),
+            ..Default::default()
+        };
+        let set = |id: &str, owned: bool, is_album: bool| RemotePlaylist {
+            provider: Provider::SoundCloud,
+            id: id.into(),
+            name: id.into(),
+            owned,
+            is_album,
+            ..Default::default()
+        };
+        let user = RemoteUser { id: "u1".into(), name: "Artist".into(), ..Default::default() };
+        let op = ScSyncOp::TrackLike { track: track.clone(), liked: true };
+        app.apply_sc_sync(&op, true);
+        assert!(app.is_track_liked(&track));
+        app.apply_sc_sync(&op, false);
+        assert!(!app.is_track_liked(&track));
+        // Duplicate likes never double-insert.
+        app.apply_sc_sync(&op, true);
+        app.apply_sc_sync(&op, true);
+        assert_eq!(app.cloud_sc.likes.iter().filter(|t| t.id == "t1").count(), 1);
+
+        // Owned playlists stay put; liked ones slot in after the owned block.
+        let owned = set("own", true, false);
+        let liked = set("pl", false, false);
+        let album = set("al", false, true);
+        app.cloud_sc.playlists.push(owned.clone());
+        app.apply_sc_sync(&ScSyncOp::PlaylistLike { playlist: owned.clone(), liked: false }, true);
+        assert!(app.cloud_sc.playlists.iter().any(|p| p.id == "own" && p.owned));
+        assert!(!app.is_playlist_liked(&owned));
+        app.apply_sc_sync(&ScSyncOp::PlaylistLike { playlist: liked.clone(), liked: true }, true);
+        assert_eq!(app.cloud_sc.playlists.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), vec!["own", "pl"]);
+        assert!(app.is_playlist_liked(&liked));
+        app.apply_sc_sync(&ScSyncOp::PlaylistLike { playlist: liked.clone(), liked: false }, true);
+        assert_eq!(app.cloud_sc.playlists.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), vec!["own"]);
+        // Albums share the playlist-like endpoint and live in their own list.
+        app.apply_sc_sync(&ScSyncOp::PlaylistLike { playlist: album.clone(), liked: true }, true);
+        assert!(app.cloud_sc.albums.iter().any(|p| p.id == "al" && !p.owned));
+        assert!(app.is_playlist_liked(&album));
+        app.apply_sc_sync(&ScSyncOp::PlaylistLike { playlist: album.clone(), liked: false }, true);
+        assert!(app.cloud_sc.albums.is_empty());
+
+        let follow = ScSyncOp::Follow { user: user.clone(), following: true };
+        app.apply_sc_sync(&follow, true);
+        assert!(app.is_following("u1"));
+        app.apply_sc_sync(&follow, false);
+        assert!(!app.is_following("u1"));
+        app.apply_sc_sync(&follow, true);
+        app.apply_sc_sync(&follow, true);
+        assert_eq!(app.cloud_sc.following.iter().filter(|u| u.id == "u1").count(), 1);
+
+        // Remote search results are scoped to the provider that produced them.
+        let mut rs = RemoteSearch::default();
+        assert!(!rs.results_for(None));
+        rs.provider = Some(Provider::SoundCloud);
+        assert!(rs.results_for(Some(Provider::SoundCloud)));
+        assert!(!rs.results_for(Some(Provider::Spotify)));
     }
 }

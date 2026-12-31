@@ -351,30 +351,41 @@ impl PixelPlayer {
                 .show(ui, |ui| {
                     ui.set_width(width);
                     ui.spacing_mut().item_spacing.y = 0.0;
-                    let cols = (((width - 8.0) / 178.0).floor() as usize).clamp(2, 8);
-                    let cell_w = (width - 8.0) / cols as f32;
-                    let cover = (cell_w - 24.0).min(180.0);
-                    let row_h = cover + 66.0;
-                    let n = items.len();
-                    let rows = (n + cols - 1) / cols;
-                    for r in 0..rows {
-                        let (row_rect, _) = ui.allocate_exact_size(vec2(width - 8.0, row_h), Sense::hover());
-                        for c in 0..cols {
-                            let idx = r * cols + c;
-                            if idx >= n {
-                                break;
-                            }
-                            let cell = Rect::from_min_size(pos2(row_rect.left() + c as f32 * cell_w, row_rect.top()), vec2(cell_w, row_h));
-                            self.draw_cloud_playlist_cell(ui, cell, Provider::SoundCloud, &items[idx], cover);
-                        }
-                    }
+                    self.draw_cloud_playlist_grid_rows(ui, width, Provider::SoundCloud, &items);
                     ui.add_space(pad);
                 });
         });
     }
 
+    /// Cover grid of cloud playlists / albums inside an already-open scroll area. Shared by
+    /// Saves (Playlists / Albums) and the Search section tiles.
+    pub fn draw_cloud_playlist_grid_rows(
+        &mut self,
+        ui: &mut Ui,
+        width: f32,
+        p: crate::accounts::Provider,
+        items: &[crate::accounts::RemotePlaylist],
+    ) {
+        let cols = (((width - 8.0) / 178.0).floor() as usize).clamp(2, 8);
+        let cell_w = (width - 8.0) / cols as f32;
+        let cover = (cell_w - 24.0).min(180.0);
+        let row_h = cover + 66.0;
+        let n = items.len();
+        let rows = (n + cols - 1) / cols;
+        for r in 0..rows {
+            let (row_rect, _) = ui.allocate_exact_size(vec2(width - 8.0, row_h), Sense::hover());
+            for c in 0..cols {
+                let idx = r * cols + c;
+                if idx >= n {
+                    break;
+                }
+                let cell = Rect::from_min_size(pos2(row_rect.left() + c as f32 * cell_w, row_rect.top()), vec2(cell_w, row_h));
+                self.draw_cloud_playlist_cell(ui, cell, p, &items[idx], cover);
+            }
+        }
+    }
+
     fn draw_saves_following(&mut self, ui: &mut Ui, list: Rect, users: Vec<crate::accounts::RemoteUser>) {
-        let s = self.scheme;
         let width = list.width();
         let pad = self.mini_reserve;
         ui.allocate_new_ui(egui::UiBuilder::new().max_rect(list), |ui| {
@@ -384,36 +395,87 @@ impl PixelPlayer {
                 .show(ui, |ui| {
                     ui.set_width(width);
                     ui.spacing_mut().item_spacing.y = 0.0;
-                    for u in &users {
+                    for (i, u) in users.iter().enumerate() {
                         let (row_rect, _) = ui.allocate_exact_size(vec2(width, ROW_H), Sense::hover());
-                        let card = Rect::from_min_size(row_rect.min, vec2(row_rect.width(), CARD_H));
-                        ui.painter().rect_filled(card, 26.0, s.card);
-                        let av = Rect::from_center_size(pos2(card.left() + 12.0 + 27.0, card.center().y), vec2(54.0, 54.0));
-                        cover_or_placeholder(self, ui, av, &u.avatar, 27.0);
-                        let text_x = av.right() + 16.0;
-                        let meta_w = 240.0;
-                        let name_max = (card.right() - 20.0 - meta_w - 12.0 - text_x).max(80.0);
-                        let name = if u.name.trim().is_empty() { "Unknown artist" } else { u.name.as_str() };
-                        fitted(ui, ui.painter(), pos2(text_x, card.center().y - 11.0), Align2::LEFT_CENTER, name_max, name, font_bold(18.0), s.text);
-                        let sub = u
-                            .permalink_url
-                            .trim_start_matches("https://")
-                            .trim_start_matches("http://")
-                            .trim_end_matches('/');
-                        let sub = if sub.is_empty() { "SoundCloud artist" } else { sub };
-                        fitted(ui, ui.painter(), pos2(text_x, card.center().y + 13.0), Align2::LEFT_CENTER, name_max, sub, font_regular(14.5), s.text_dim);
-                        let meta = format!(
-                            "{} follower{} · {} track{}",
-                            u.followers,
-                            if u.followers == 1 { "" } else { "s" },
-                            u.track_count,
-                            if u.track_count == 1 { "" } else { "s" }
-                        );
-                        fitted(ui, ui.painter(), pos2(card.right() - 20.0, card.center().y), Align2::RIGHT_CENTER, meta_w, &meta, font_regular(14.0), s.text_dim);
+                        self.draw_remote_artist_row(ui, row_rect, u, ("savesfollow", i));
                     }
                     ui.add_space(pad);
                 });
         });
+    }
+
+    /// An artist row shared by Search → Artists and Saves → Following: avatar, name, handle,
+    /// follower/track counts and a Follow / Following toggle. Clicking the row opens the artist's
+    /// tracks in the playlist detail frame.
+    pub fn draw_remote_artist_row(
+        &mut self,
+        ui: &mut Ui,
+        row_rect: Rect,
+        u: &crate::accounts::RemoteUser,
+        salt: impl std::hash::Hash + Clone,
+    ) {
+        use crate::accounts::Provider;
+        let s = self.scheme;
+        let card = Rect::from_min_size(row_rect.min, vec2(row_rect.width(), CARD_H));
+        let resp = ui.interact(card, ui.id().with(("remartist", salt.clone())), Sense::click());
+        let t = hover_t(ui, &resp);
+        ui.painter().rect_filled(card, 26.0, mix(s.card, s.card_hi, t));
+        let av = Rect::from_center_size(pos2(card.left() + 12.0 + 27.0, card.center().y), vec2(54.0, 54.0));
+        cover_or_placeholder(self, ui, av, &u.avatar, 27.0);
+
+        let btn_w = 124.0;
+        let btn_h = 38.0;
+        let btn = Rect::from_center_size(pos2(card.right() - 18.0 - btn_w / 2.0, card.center().y), vec2(btn_w, btn_h));
+        let following = self.is_following(&u.id);
+        let can_sync = self.accounts.is_connected(Provider::SoundCloud);
+
+        let text_x = av.right() + 16.0;
+        let meta_w = 220.0;
+        let name_max = (btn.left() - 14.0 - meta_w - 12.0 - text_x).max(80.0);
+        let name = if u.name.trim().is_empty() { "Unknown artist" } else { u.name.as_str() };
+        fitted(ui, ui.painter(), pos2(text_x, card.center().y - 11.0), Align2::LEFT_CENTER, name_max, name, font_bold(18.0), s.text);
+        let sub = u
+            .permalink_url
+            .trim_start_matches("https://")
+            .trim_start_matches("http://")
+            .trim_end_matches('/');
+        let sub = if sub.is_empty() { "SoundCloud artist" } else { sub };
+        fitted(ui, ui.painter(), pos2(text_x, card.center().y + 13.0), Align2::LEFT_CENTER, name_max, sub, font_regular(14.5), s.text_dim);
+        let meta = format!(
+            "{} follower{} · {} track{}",
+            u.followers,
+            if u.followers == 1 { "" } else { "s" },
+            u.track_count,
+            if u.track_count == 1 { "" } else { "s" }
+        );
+        fitted(ui, ui.painter(), pos2(btn.left() - 14.0, card.center().y), Align2::RIGHT_CENTER, meta_w, &meta, font_regular(14.0), s.text_dim);
+
+        let follow_clicked = if can_sync {
+            let (label, bg, hover_bg, fg) = if following {
+                ("Following", s.card_hi, mix(s.card_hi, s.primary, 0.16), s.text)
+            } else {
+                ("Follow", s.primary, mix(s.primary, crate::theme::WHITE, 0.15), s.on_primary)
+            };
+            pill_btn(ui, btn, label, 14.5, bg, hover_bg, fg, 19.0, None, ("followbtn", salt.clone())).clicked()
+        } else {
+            false
+        };
+        if follow_clicked {
+            self.toggle_follow(u);
+        }
+        if resp.clicked() && !follow_clicked {
+            let ctx = ui.ctx().clone();
+            if can_sync {
+                self.open_cloud_artist(&ctx, u.clone());
+                if self.page == crate::app::Page::Search {
+                    self.page = crate::app::Page::Library;
+                    self.saves_tab = crate::app::SavesTab::Following;
+                }
+            }
+        }
+        if resp.hovered() && !ui.rect_contains_pointer(btn) {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
     }
 
     // ───────────────────────── cloud (SoundCloud / Spotify) ─────────────────────────
@@ -568,6 +630,29 @@ impl PixelPlayer {
             ui.painter().circle_filled(badge.center(), 20.0, alpha(s.primary, 0.96 * t));
             crate::icons::draw(ui.painter(), Icon::Play, badge.shrink(10.0), Color32::from_rgba_unmultiplied(s.on_primary.r(), s.on_primary.g(), s.on_primary.b(), (255.0 * t) as u8));
         }
+        // SoundCloud like toggle for sets the user doesn't own (liked playlists and albums live in
+        // the same grid as the owned ones; the heart flips the account like).
+        let mut heart_clicked = false;
+        if p == crate::accounts::Provider::SoundCloud && !pl.owned {
+            let liked = self.is_playlist_liked(pl);
+            let hr = Rect::from_center_size(pos2(cbase.right() - 28.0, cbase.top() + 28.0), vec2(38.0, 38.0));
+            let bg = alpha(s.bg, if liked { 0.72 } else { 0.45 + 0.25 * t });
+            heart_clicked = icon_btn(
+                ui,
+                hr,
+                if liked { Icon::HeartFilled } else { Icon::Heart },
+                bg,
+                alpha(s.bg, 0.86),
+                if liked { s.primary } else { s.text },
+                19.0,
+                0.56,
+                ("plheart", p.id(), &pl.id),
+            )
+            .clicked();
+            if heart_clicked {
+                self.toggle_playlist_like(pl);
+            }
+        }
         let tx = cell.center().x;
         let ty = cell.top() + 6.0 + cover + 14.0;
         fitted(ui, ui.painter(), pos2(tx, ty), Align2::CENTER_TOP, cell.width() - 24.0, &pl.name, font_semi(16.0), s.text);
@@ -580,9 +665,11 @@ impl PixelPlayer {
         if resp.hovered() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         }
-        if resp.clicked() {
+        if resp.clicked() && !heart_clicked {
             let ctx = ui.ctx().clone();
-            self.open_cloud_playlist(&ctx, p, pl.clone(), false);
+            // Works from Saves, Library → Cloud and Search: the helper moves to Library and opens
+            // the detail frame there.
+            self.open_remote_playlist(&ctx, p, pl.clone());
             self.sort_menu = false;
             self.menu = None;
         }
@@ -614,7 +701,13 @@ impl PixelPlayer {
         let g = ui.painter().layout(open.playlist.name.clone(), font_bold(34.0), s.text, tw);
         let th = g.size().y.min(84.0);
         let ty = inner.top() + 4.0;
-        let kicker = if open.playlist.is_album { "ALBUM" } else { "PLAYLIST" };
+        let kicker = if open.artist.is_some() {
+            "ARTIST"
+        } else if open.playlist.is_album {
+            "ALBUM"
+        } else {
+            "PLAYLIST"
+        };
         text(ui.painter(), pos2(tx, ty), Align2::LEFT_TOP, kicker, font_semi(12.5), alpha(s.primary, 0.9));
         draw_galley_clipped(ui, pos2(tx, ty + 20.0), Rect::from_min_max(pos2(tx, ty + 20.0), pos2(tx + tw, ty + 20.0 + th)), g);
         let mut yy = ty + 20.0 + th + 4.0;
@@ -638,17 +731,57 @@ impl PixelPlayer {
         }
         let play_r = Rect::from_min_size(pos2(inner.right() - play_w, inner.top() + cover_side - 48.0), vec2(play_w, 48.0));
         let can_play = !open.tracks.is_empty() && !open.loading;
-        let play_label = if open.playlist.is_album { "Play album" } else { "Play playlist" };
+        let play_label = if open.artist.is_some() {
+            "Play tracks"
+        } else if open.playlist.is_album {
+            "Play album"
+        } else {
+            "Play playlist"
+        };
         if pill_btn(ui, play_r, play_label, 15.5, s.primary, mix(s.primary, crate::theme::WHITE, 0.15), s.on_primary, 24.0, Some((Icon::Play, 0.4)), "cloud-pl-play").clicked() && can_play {
             let ctx = ui.ctx().clone();
             self.play_cloud_tracks(&ctx, open.provider, open.tracks.clone(), 0);
         }
-        // Owned SoundCloud playlists can be filled from the liked songs in-app.
-        if open.provider == crate::accounts::Provider::SoundCloud && open.playlist.owned {
-            let add_w = 136.0;
-            let add_r = Rect::from_min_size(pos2(play_r.left() - 10.0 - add_w, play_r.top()), vec2(add_w, 48.0));
-            if pill_btn(ui, add_r, "Add tracks", 15.0, s.card_hi, mix(s.card_hi, s.primary, 0.15), s.text, 24.0, None, "cloud-pl-addtracks").clicked() {
+        let side_r = Rect::from_min_size(pos2(play_r.left() - 10.0 - 148.0, play_r.top()), vec2(148.0, 48.0));
+        if let Some(user) = &open.artist {
+            // Artist detail: the same Follow / Following toggle as the artist rows.
+            let following = self.is_following(&user.id);
+            let (label, bg, hover_bg, fg) = if following {
+                ("Following", s.card_hi, mix(s.card_hi, s.primary, 0.16), s.text)
+            } else {
+                ("Follow", s.card_hi, mix(s.card_hi, s.primary, 0.22), s.primary)
+            };
+            if pill_btn(ui, side_r, label, 15.0, bg, hover_bg, fg, 24.0, None, "cloud-artist-follow").clicked() {
+                self.toggle_follow(user);
+            }
+        } else if open.provider == crate::accounts::Provider::SoundCloud && open.playlist.owned {
+            // Owned SoundCloud playlists can be filled from the liked songs in-app.
+            if pill_btn(ui, side_r, "Add tracks", 15.0, s.card_hi, mix(s.card_hi, s.primary, 0.15), s.text, 24.0, None, "cloud-pl-addtracks").clicked() {
                 self.open_add_tracks_dialog(open.playlist.clone());
+            }
+        } else if open.provider == crate::accounts::Provider::SoundCloud {
+            // Someone else's playlist / album: one tap likes it on SoundCloud and files it in Saves.
+            let liked = self.is_playlist_liked(&open.playlist);
+            let (label, icon, fg) = if liked {
+                ("Liked", Icon::HeartFilled, s.primary)
+            } else {
+                ("Like", Icon::Heart, s.text)
+            };
+            if pill_btn(
+                ui,
+                side_r,
+                label,
+                15.0,
+                s.card_hi,
+                mix(s.card_hi, s.primary, 0.18),
+                fg,
+                24.0,
+                Some((icon, 0.44)),
+                "cloud-pl-like",
+            )
+            .clicked()
+            {
+                self.toggle_playlist_like(&open.playlist);
             }
         }
 
@@ -708,7 +841,10 @@ impl PixelPlayer {
 
         let dur_label = time_fmt(track.duration_ms as f64 / 1000.0);
         let dur_w = 64.0;
-        let dur_x = card.right() - 20.0 - dur_w;
+        // SoundCloud rows carry the like heart; Spotify rows keep the plain duration on the right.
+        let heartable = track.provider == crate::accounts::Provider::SoundCloud && self.accounts.is_connected(crate::accounts::Provider::SoundCloud);
+        let heart_r = Rect::from_center_size(pos2(card.right() - 14.0 - 19.0, card.center().y), vec2(38.0, 38.0));
+        let dur_x = if heartable { heart_r.left() - 10.0 - dur_w } else { card.right() - 20.0 - dur_w };
         fitted(ui, ui.painter(), pos2(dur_x + dur_w, card.center().y), Align2::RIGHT_CENTER, dur_w, &dur_label, font_regular(14.0), s.text_dim);
 
         let text_x = lead_rect.right() + 16.0;
@@ -723,11 +859,30 @@ impl PixelPlayer {
         }
         fitted(ui, ui.painter(), pos2(text_x, card.center().y + 13.0), Align2::LEFT_CENTER, text_max, artist, font_regular(14.5), s.text_dim);
 
-        if resp.clicked() {
+        let mut heart_clicked = false;
+        if heartable {
+            let liked = self.is_track_liked(track);
+            heart_clicked = icon_btn(
+                ui,
+                heart_r,
+                if liked { Icon::HeartFilled } else { Icon::Heart },
+                Color32::TRANSPARENT,
+                alpha(s.text, 0.12),
+                if liked { s.primary } else { s.text_dim },
+                19.0,
+                0.52,
+                ("remheart", salt.clone()),
+            )
+            .clicked();
+            if heart_clicked {
+                self.toggle_track_like(track);
+            }
+        }
+        if resp.clicked() && !heart_clicked {
             let ctx = ui.ctx().clone();
             self.play_cloud_tracks(&ctx, track.provider, tracks.to_vec(), pos);
         }
-        if resp.hovered() {
+        if resp.hovered() && !(heartable && ui.rect_contains_pointer(heart_r)) {
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         }
     }
