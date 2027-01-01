@@ -8,6 +8,7 @@ mod covers;
 mod drm;
 mod eq;
 mod handoff;
+mod hotkeys;
 mod icons;
 mod library;
 mod lyrics;
@@ -71,7 +72,8 @@ fn main() -> eframe::Result<()> {
         "PixelPlayer",
         options,
         Box::new(move |cc| {
-            let inner = PixelPlayer::new(cc, cli_folder, flag_for_app);
+            let mut inner = PixelPlayer::new(cc, cli_folder, flag_for_app);
+            inner.media_rx = Some(hotkeys::start(cc.egui_ctx.clone()));
             handoff::start_handoff_watcher(handoff_flag.clone(), cc.egui_ctx.clone());
             Ok(Box::new(PixelPlayerApp { inner }))
         }),
@@ -87,10 +89,11 @@ impl eframe::App for PixelPlayerApp {
         let app = &mut self.inner;
         app.update_all(ctx);
         ui::draw(app, ctx);
+        let now = ctx.input(|i| i.time);
         let busy = app.playing
             || app.scanning
-            || !app.collage.is_empty()
-            || app.page == app::Page::Home
+            || app.scene.active()
+            || app.home_animating(now)
             || !app.pending_full.is_empty()
             || !app.pending_thumb.is_empty()
             || app.toast.is_some()
@@ -101,6 +104,7 @@ impl eframe::App for PixelPlayerApp {
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        hotkeys::stop();
         self.inner.settings.volume = self.inner.volume;
         self.inner.settings.playback_speed = self.inner.speed;
         self.inner.settings.save();

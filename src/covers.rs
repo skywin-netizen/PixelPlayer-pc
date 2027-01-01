@@ -112,8 +112,28 @@ fn decode_cover(dir: &std::path::Path, key: &str, kind: CoverKind) -> CoverMsg {
     let Ok(bytes) = std::fs::read(&file) else {
         return fail(kind);
     };
-    let Ok(img) = image::load_from_memory(&bytes) else {
-        return fail(kind);
+    let img = match image::load_from_memory(&bytes) {
+        Ok(img) => img,
+        Err(_) if remote => {
+            // Corrupt cached artwork: drop it and re-download once; never leave a broken file behind.
+            let _ = std::fs::remove_file(&file);
+            if fetch_remote_cover(dir, key, &file).is_err() {
+                let _ = std::fs::remove_file(&file);
+                return fail(kind);
+            }
+            let Ok(fresh) = std::fs::read(&file) else {
+                let _ = std::fs::remove_file(&file);
+                return fail(kind);
+            };
+            match image::load_from_memory(&fresh) {
+                Ok(img) => img,
+                Err(_) => {
+                    let _ = std::fs::remove_file(&file);
+                    return fail(kind);
+                }
+            }
+        }
+        Err(_) => return fail(kind),
     };
     match kind {
         CoverKind::Full => {

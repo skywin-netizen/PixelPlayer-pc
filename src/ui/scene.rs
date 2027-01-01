@@ -16,6 +16,10 @@ pub const CONTENT_SECS: f32 = 0.5;
 /// the travel finishes — the eye reads a clean cross-fade instead of two half-transparent pages.
 pub const FADE_FACTOR: f32 = 1.5;
 pub const FADE_SECS: f32 = CONTENT_SECS / FADE_FACTOR;
+/// Outgoing content fades 1.5× faster than the base fade (0.222 s), clearing the stage first.
+pub const OUT_FADE_SECS: f32 = FADE_SECS / 1.5;
+/// Incoming content starts appearing 0.1 s after the switch begins.
+pub const IN_FADE_DELAY: f32 = 0.1;
 /// How far (points) content travels while fading in / out.
 pub const CONTENT_SLIDE: f32 = 28.0;
 
@@ -141,7 +145,7 @@ impl SceneAnim {
             let (look, alpha, dy) = if self.active {
                 let bp = ease_bg(self.bg_progress(now));
                 let cp = ease_content(self.content_progress(now));
-                let fp = ease_content(self.fade_progress(now));
+                let fp = ease_content(self.out_fade_progress(now));
                 (
                     BgLook::blend(&self.from_look, &BgLook::for_tab(self.to, scheme), bp),
                     fp,
@@ -200,9 +204,14 @@ impl SceneAnim {
         (((now - self.start).max(0.0) as f32) / CONTENT_SECS).clamp(0.0, 1.0)
     }
 
-    /// Raw progress of the opacity fade (0..1 over 0.333 s, i.e. 1.5× faster than the slide).
-    pub fn fade_progress(&self, now: f64) -> f32 {
-        (((now - self.start).max(0.0) as f32) / FADE_SECS).clamp(0.0, 1.0)
+    /// Raw progress of the outgoing fade (0..1 over 0.222 s, 1.5× faster than the base fade).
+    pub fn out_fade_progress(&self, now: f64) -> f32 {
+        (((now - self.start).max(0.0) as f32) / OUT_FADE_SECS).clamp(0.0, 1.0)
+    }
+
+    /// Raw progress of the incoming fade (0..1 over 0.333 s, starting 0.1 s after the switch).
+    pub fn in_fade_progress(&self, now: f64) -> f32 {
+        (((now - self.start).max(0.0) as f32 - IN_FADE_DELAY) / FADE_SECS).clamp(0.0, 1.0)
     }
 }
 
@@ -303,12 +312,20 @@ mod tests {
         assert!((ease_bg(0.5) - 0.5).abs() < 1e-6);
         assert_eq!(ease_content(1.0), 1.0);
         assert!(ease_content(0.25) > 0.5, "content eases out quickly");
-        // Opacity runs 1.5× faster than the slide: done at ~0.333 s, slide still travelling.
-        assert_eq!(sc.fade_progress(20.0), 0.0);
-        assert!((sc.fade_progress(20.0 + FADE_SECS as f64) - 1.0).abs() < 1e-5);
+        // Outgoing opacity fades 1.5× faster than the base fade: done at ~0.222 s.
+        assert_eq!(sc.out_fade_progress(20.0), 0.0);
+        assert!((sc.out_fade_progress(20.0 + OUT_FADE_SECS as f64) - 1.0).abs() < 1e-5);
         assert!((FADE_SECS - CONTENT_SECS / 1.5).abs() < 1e-6);
-        assert!((ease_content(sc.fade_progress(20.2)) - 0.936).abs() < 1e-4);
+        assert!((OUT_FADE_SECS - FADE_SECS / 1.5).abs() < 1e-6);
+        // Incoming opacity stays at zero for the first 0.1 s, then fades over 0.333 s.
+        assert_eq!(sc.in_fade_progress(20.0), 0.0);
+        assert_eq!(sc.in_fade_progress(20.0 + IN_FADE_DELAY as f64), 0.0);
+        assert!((sc.in_fade_progress(20.0 + IN_FADE_DELAY as f64 + FADE_SECS as f64) - 1.0).abs() < 1e-5);
+        assert!((ease_content(sc.in_fade_progress(20.2)) - 0.657).abs() < 0.01);
         assert!(ease_content(sc.content_progress(20.2)) < 0.9);
+        // Incoming is still invisible at 0.05 s while the outgoing tab is already fading.
+        assert!(sc.out_fade_progress(20.05) > 0.0);
+        assert_eq!(sc.in_fade_progress(20.05), 0.0);
         // Background finishes at exactly 1 s; tick then clears the active flag.
         assert_eq!(sc.bg_progress(21.0), 1.0);
         sc.tick(20.9);
@@ -335,23 +352,21 @@ mod tests {
         let mut sc = SceneAnim::default();
         sc.observe(Page::Home, 0.0, &s);
         sc.observe(Page::Search, 1.0, &s);
-        // 0.2 s in: slide is at 0.4, fade (1.5× faster) is at 0.6.
-        sc.observe(Page::Library, 1.2, &s);
+        // 0.1 s in: slide is at 0.2, outgoing fade is at 0.45 of its 0.222 s window.
+        let want_alpha = ease_content(sc.out_fade_progress(1.1));
+        let want_dy = CONTENT_SLIDE * (1.0 - ease_content(sc.content_progress(1.1)));
+        let want_look = BgLook::blend(&BgLook::for_tab(Page::Home, &s), &BgLook::for_tab(Page::Search, &s), ease_bg(0.1));
+        sc.observe(Page::Library, 1.1, &s);
         assert!(sc.active());
         assert_eq!(sc.from(), Page::Search);
         assert_eq!(sc.to(), Page::Library);
-        let cp = ease_content(0.4);
-        let fp = ease_content(0.6);
-        assert!((sc.from_alpha - fp).abs() < 1e-5, "outgoing alpha continues from {}", sc.from_alpha);
-        assert!((sc.from_dy - CONTENT_SLIDE * (1.0 - cp)).abs() < 1e-4);
+        assert!((sc.from_alpha - want_alpha).abs() < 1e-5, "outgoing alpha continues from {}", sc.from_alpha);
+        assert!((sc.from_dy - want_dy).abs() < 1e-4);
         // The stored look is between Home and Search, not reset to Search.
-        let home = BgLook::for_tab(Page::Home, &s);
-        let search = BgLook::for_tab(Page::Search, &s);
-        let want = BgLook::blend(&home, &search, ease_bg(0.2));
-        assert_eq!(sc.from_look, want);
+        assert_eq!(sc.from_look, want_look);
         // New switch still runs its full second, then settles.
-        assert_eq!(sc.bg_progress(2.2), 1.0);
-        sc.tick(2.2);
+        assert_eq!(sc.bg_progress(2.1), 1.0);
+        sc.tick(2.1);
         assert!(!sc.active());
     }
 }

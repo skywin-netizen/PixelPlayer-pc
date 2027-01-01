@@ -80,7 +80,8 @@ pub fn draw(app: &mut PixelPlayer, ctx: &Context) {
     let from_alpha = app.scene.from_alpha;
     let from_dy = app.scene.from_dy;
     let content_t = scene::ease_content(app.scene.content_progress(now));
-    let fade_t = scene::ease_content(app.scene.fade_progress(now));
+    let out_fade_t = scene::ease_content(app.scene.out_fade_progress(now));
+    let in_fade_t = scene::ease_content(app.scene.in_fade_progress(now));
 
     egui::CentralPanel::default()
         .frame(egui::Frame::none().fill(bg))
@@ -103,12 +104,13 @@ pub fn draw(app: &mut PixelPlayer, ctx: &Context) {
                 Page::Home | Page::Search | Page::Library => {
                     topbar::draw(app, ui, topbar);
                     if trans {
-                        // Outgoing interior slides down and fades out; incoming rises from below
-                        // and fades in. Opacity finishes in ~0.333 s, the slide in 0.5 s.
-                        let out_alpha = from_alpha * (1.0 - fade_t);
+                        // Outgoing interior slides down and fades out in ~0.222 s (1.5× faster);
+                        // incoming rises from below, starts appearing 0.1 s later and fades in
+                        // over ~0.333 s. The slide itself still runs 0.5 s.
+                        let out_alpha = from_alpha * (1.0 - out_fade_t);
                         let out_dy = from_dy + (scene::CONTENT_SLIDE - from_dy) * content_t;
                         draw_tab_page(app, ui, from_page, content, out_dy, out_alpha, false);
-                        draw_tab_page(app, ui, page, content, scene::CONTENT_SLIDE * (1.0 - content_t), fade_t, true);
+                        draw_tab_page(app, ui, page, content, scene::CONTENT_SLIDE * (1.0 - content_t), in_fade_t, true);
                     } else {
                         draw_tab_page(app, ui, page, content, 0.0, 1.0, true);
                     }

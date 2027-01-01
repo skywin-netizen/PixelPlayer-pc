@@ -14,6 +14,7 @@ use crate::net;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -1385,12 +1386,33 @@ pub fn parse_hls_playlist(text: &str, base_url: &str) -> HlsPlaylist {
     out
 }
 
-fn sc_stream_get(session: &str, url: &str, range: Option<&str>) -> Result<net::HttpResponse, String> {
+/// Upper bound for a single cached audio download (matches the HLS total cap).
+const MAX_AUDIO_BYTES: usize = 400 * 1024 * 1024;
+
+fn sc_stream_get_limit(
+    session: &str,
+    url: &str,
+    range: Option<&str>,
+    max_bytes: usize,
+) -> Result<net::HttpResponse, String> {
     let mut headers = soundcloud_stream_headers(session);
     if let Some(r) = range {
         headers.push(("Range", r.to_owned()));
     }
-    net::request("GET", url, &headers, None)
+    net::request_with_limit("GET", url, &headers, None, max_bytes)
+}
+
+fn sc_stream_get(session: &str, url: &str, range: Option<&str>) -> Result<net::HttpResponse, String> {
+    sc_stream_get_limit(session, url, range, net::DEFAULT_MAX_BYTES)
+}
+
+/// Per-process sequence for `.part` temp names, so concurrent downloads of the same track never
+/// share a temp file.
+static PART_SEQ: AtomicU64 = AtomicU64::new(0);
+
+fn unique_part_path(cache_dir: &Path, safe_id: &str) -> PathBuf {
+    let n = PART_SEQ.fetch_add(1, Ordering::Relaxed);
+    cache_dir.join(format!("sc-{safe_id}-{}-{n}.part", std::process::id()))
 }
 
 fn resolve_soundcloud_stream_url(link: &Link, transcoding_url: &str) -> Result<String, String> {
@@ -1504,13 +1526,22 @@ fn soundcloud_download_drm(
         .ok_or_else(|| "SoundCloud's DRM playlist has no init segment".to_owned())?;
     let pssh = pssh_box_from_key_uris(&parsed.key_uris)?;
     let keys = request_drm_license(&license_token, &pssh)?;
-    let key = keys[0].key;
+    let Some(first) = keys.first() else {
+        return Err("SoundCloud DRM license returned no decryption keys".to_owned());
+    };
+    let key = first.key;
 
     std::fs::create_dir_all(cache_dir).map_err(|e| format!("cache dir: {e}"))?;
-    let tmp = cache_dir.join(format!("sc-{safe_id}.part"));
+    let tmp = unique_part_path(cache_dir, safe_id);
     {
         use std::io::Write;
-        let mut file = std::fs::File::create(&tmp).map_err(|e| format!("cache open: {e}"))?;
+        let mut file = match std::fs::File::create(&tmp) {
+            Ok(f) => f,
+            Err(e) => {
+                let _ = std::fs::remove_file(&tmp);
+                return Err(format!("cache open: {e}"));
+            }
+        };
         let cleanup = |tmp: &Path| {
             let _ = std::fs::remove_file(tmp);
         };
@@ -1535,7 +1566,10 @@ fn soundcloud_download_drm(
         // Fallback sample sizes for fragments whose `trun` omits per-sample sizes.
         let trex = crate::drm::trex_default_sample_sizes(&init);
         let mut total = init.len() as u64;
-        file.write_all(&init).map_err(|e| format!("cache write: {e}"))?;
+        if let Err(e) = file.write_all(&init) {
+            cleanup(&tmp);
+            return Err(format!("cache write: {e}"));
+        }
         const MAX_BYTES: u64 = 400 * 1024 * 1024;
         for (n, seg) in parsed.segments.iter().enumerate() {
             let range = seg
@@ -1576,7 +1610,10 @@ fn soundcloud_download_drm(
     }
     let path = cache_dir.join(format!("sc-{safe_id}.m4a"));
     let _ = std::fs::remove_file(&path);
-    std::fs::rename(&tmp, &path).map_err(|e| format!("cache rename: {e}"))?;
+    if let Err(e) = std::fs::rename(&tmp, &path) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(format!("cache rename: {e}"));
+    }
     Ok(path)
 }
 
@@ -1622,22 +1659,28 @@ pub fn soundcloud_download(link: &Link, track_id: &str, cache_dir: &Path) -> Res
         return soundcloud_download_drm(link, &safe_id, cache_dir, &transcoding);
     };
     std::fs::create_dir_all(cache_dir).map_err(|e| format!("cache dir: {e}"))?;
-    let tmp = cache_dir.join(format!("sc-{safe_id}.part"));
+    let tmp = unique_part_path(cache_dir, &safe_id);
 
     match stream {
         SoundCloudStream::Progressive(transcoding_url) => {
             let stream_url = resolve_soundcloud_stream_url(link, &transcoding_url)?;
-            let audio = sc_stream_get(&link.session, &stream_url, None)?;
+            let audio = sc_stream_get_limit(&link.session, &stream_url, None, MAX_AUDIO_BYTES)?;
             if audio.status != 200 {
                 return Err(api_error(Provider::SoundCloud, audio.status, &audio.body));
             }
             if audio.body.len() < 512 {
                 return Err("SoundCloud returned no audio for this track".to_owned());
             }
-            std::fs::write(&tmp, &audio.body).map_err(|e| format!("cache write: {e}"))?;
+            if let Err(e) = std::fs::write(&tmp, &audio.body) {
+                let _ = std::fs::remove_file(&tmp);
+                return Err(format!("cache write: {e}"));
+            }
             let path = cache_dir.join(format!("sc-{safe_id}.mp3"));
             let _ = std::fs::remove_file(&path);
-            std::fs::rename(&tmp, &path).map_err(|e| format!("cache rename: {e}"))?;
+            if let Err(e) = std::fs::rename(&tmp, &path) {
+                let _ = std::fs::remove_file(&tmp);
+                return Err(format!("cache rename: {e}"));
+            }
             Ok(path)
         }
         SoundCloudStream::Hls { url, mp4 } => {
@@ -1656,7 +1699,13 @@ pub fn soundcloud_download(link: &Link, track_id: &str, cache_dir: &Path) -> Res
             }
             {
                 use std::io::Write;
-                let mut file = std::fs::File::create(&tmp).map_err(|e| format!("cache open: {e}"))?;
+                let mut file = match std::fs::File::create(&tmp) {
+                    Ok(f) => f,
+                    Err(e) => {
+                        let _ = std::fs::remove_file(&tmp);
+                        return Err(format!("cache open: {e}"));
+                    }
+                };
                 let mut total: u64 = 0;
                 const MAX_BYTES: u64 = 400 * 1024 * 1024;
                 // fMP4 needs the init segment first; raw-audio HLS playlists simply have none.
@@ -1671,7 +1720,13 @@ pub fn soundcloud_download(link: &Link, track_id: &str, cache_dir: &Path) -> Res
                     parts.push((seg.url.clone(), range));
                 }
                 for (url, range) in parts {
-                    let part = sc_stream_get(&link.session, &url, range.as_deref())?;
+                    let part = match sc_stream_get(&link.session, &url, range.as_deref()) {
+                        Ok(p) => p,
+                        Err(e) => {
+                            let _ = std::fs::remove_file(&tmp);
+                            return Err(e);
+                        }
+                    };
                     if part.status != 200 && part.status != 206 {
                         let _ = std::fs::remove_file(&tmp);
                         return Err(api_error(Provider::SoundCloud, part.status, &part.body));
@@ -1681,7 +1736,10 @@ pub fn soundcloud_download(link: &Link, track_id: &str, cache_dir: &Path) -> Res
                         let _ = std::fs::remove_file(&tmp);
                         return Err("SoundCloud stream is too large to cache".to_owned());
                     }
-                    file.write_all(&part.body).map_err(|e| format!("cache write: {e}"))?;
+                    if let Err(e) = file.write_all(&part.body) {
+                        let _ = std::fs::remove_file(&tmp);
+                        return Err(format!("cache write: {e}"));
+                    }
                 }
             }
             if std::fs::metadata(&tmp).map(|m| m.len() < 2048).unwrap_or(true) {
@@ -1691,7 +1749,10 @@ pub fn soundcloud_download(link: &Link, track_id: &str, cache_dir: &Path) -> Res
             let ext = if mp4 { "m4a" } else { "mp3" };
             let path = cache_dir.join(format!("sc-{safe_id}.{ext}"));
             let _ = std::fs::remove_file(&path);
-            std::fs::rename(&tmp, &path).map_err(|e| format!("cache rename: {e}"))?;
+            if let Err(e) = std::fs::rename(&tmp, &path) {
+                let _ = std::fs::remove_file(&tmp);
+                return Err(format!("cache rename: {e}"));
+            }
             Ok(path)
         }
     }
@@ -2114,6 +2175,41 @@ pub fn spotify_set_paused(token: &str, paused: bool) -> Result<(), String> {
     }
 }
 
+/// Shared transport for `/me/player/*` controls: empty body, maps 401/403/404 to clear errors.
+fn spotify_player_call(method: &str, token: &str, url: &str) -> Result<(), String> {
+    let resp = net::request(
+        method,
+        url,
+        &[
+            ("Authorization", format!("Bearer {token}")),
+            ("Content-Length", "0".to_owned()),
+            ("Accept", "application/json".to_owned()),
+            ("User-Agent", WEB_UA.to_owned()),
+        ],
+        Some(&[]),
+    )?;
+    match resp.status {
+        200..=299 => Ok(()),
+        404 => Err("No active Spotify device — open Spotify on a phone, tablet or computer first".to_owned()),
+        403 => Err("Spotify Premium is required to control playback".to_owned()),
+        status => Err(api_error(Provider::Spotify, status, &resp.body)),
+    }
+}
+
+/// Skip to the next track on the active Spotify device.
+pub fn spotify_next(token: &str) -> Result<(), String> {
+    spotify_player_call("POST", token, &format!("{SPOTIFY_API}/me/player/next"))
+}
+
+/// Seek the active Spotify device to `position_ms`.
+pub fn spotify_seek(token: &str, position_ms: u64) -> Result<(), String> {
+    spotify_player_call(
+        "PUT",
+        token,
+        &format!("{SPOTIFY_API}/me/player/seek?position_ms={position_ms}"),
+    )
+}
+
 // ───────────────────────────── session → linked account ─────────────────────────────
 
 /// Verify a captured session cookie against the provider and build the stored `Link`.
@@ -2154,12 +2250,15 @@ pub fn link_from_session(provider: Provider, session: &str) -> Result<Link, Stri
 /// Kick off the seamless WebView sign-in (see `web_login`). The window opens on its own thread;
 /// the returned receiver yields the verified link once the session cookie has been captured and
 /// exchanged, or the cancellation / error message if the user closes the window first.
-pub fn start_connect(provider: Provider) -> Result<Receiver<Result<Link, String>>, String> {
+pub fn start_connect(
+    provider: Provider,
+    stale_session: Option<String>,
+) -> Result<Receiver<Result<Link, String>>, String> {
     let (tx, rx) = mpsc::channel();
     std::thread::Builder::new()
         .name(format!("pp-login-{}", provider.id()))
         .spawn(move || {
-            let result = crate::web_login::login(provider);
+            let result = crate::web_login::login(provider, stale_session);
             let _ = tx.send(result);
         })
         .map_err(|e| format!("could not start the sign-in worker: {e}"))?;

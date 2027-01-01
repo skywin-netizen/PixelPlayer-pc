@@ -12,6 +12,7 @@ mod imp {
     use super::HttpResponse;
     use std::ffi::c_void;
     use std::ptr::{null, null_mut};
+    use std::sync::OnceLock;
 
     type Handle = *mut c_void;
     type Lpcwstr = *const u16;
@@ -169,30 +170,46 @@ mod imp {
         Some(String::from_utf16_lossy(&buf[..end]))
     }
 
+    /// One process-wide WinHTTP session shared by every request (session handles are thread-safe).
+    /// `0` caches a failed `WinHttpOpen`; connection and request handles stay per-request.
+    static SESSION: OnceLock<usize> = OnceLock::new();
+
+    fn session_handle() -> Result<Handle, String> {
+        let stored = *SESSION.get_or_init(|| {
+            let agent = wide("PixelPlayer/0.1.9");
+            let session = unsafe {
+                WinHttpOpen(
+                    agent.as_ptr(),
+                    WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+                    null(),
+                    null(),
+                    0,
+                )
+            };
+            if session.is_null() {
+                return 0;
+            }
+            unsafe {
+                WinHttpSetTimeouts(session, 15000, 15000, 20000, 45000);
+            }
+            session as usize
+        });
+        if stored == 0 {
+            return Err("WinHttpOpen failed".to_owned());
+        }
+        Ok(stored as Handle)
+    }
+
     fn send_once(
         method: &str,
         url: &str,
         headers: &[(&str, String)],
         body: Option<&[u8]>,
+        max_bytes: usize,
     ) -> Result<Raw, String> {
         let (https, host, port, path) = split_url(url)?;
-        let agent = wide("PixelPlayer/0.1.8");
-        let session = unsafe {
-            WinHttpOpen(
-                agent.as_ptr(),
-                WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
-                null(),
-                null(),
-                0,
-            )
-        };
-        if session.is_null() {
-            return Err("WinHttpOpen failed".to_owned());
-        }
+        let session = session_handle()?;
         let result = (|| -> Result<Raw, String> {
-            unsafe {
-                WinHttpSetTimeouts(session, 15000, 15000, 20000, 45000);
-            }
             let whost = wide(host);
             let conn = unsafe { WinHttpConnect(session, whost.as_ptr(), port, 0) };
             if conn.is_null() {
@@ -286,6 +303,12 @@ mod imp {
                         if got == 0 {
                             break;
                         }
+                        if data.len().saturating_add(got as usize) > max_bytes {
+                            return Err(format!(
+                                "network response is too large (limit {} MB)",
+                                max_bytes / (1024 * 1024)
+                            ));
+                        }
                         data.extend_from_slice(&buf[..got as usize]);
                     }
                     Ok(Raw {
@@ -304,17 +327,15 @@ mod imp {
             }
             res
         })();
-        unsafe {
-            WinHttpCloseHandle(session);
-        }
         result
     }
 
-    pub fn request(
+    pub fn request_with_limit(
         method: &str,
         url: &str,
         headers: &[(&str, String)],
         body: Option<&[u8]>,
+        max_bytes: usize,
     ) -> Result<HttpResponse, String> {
         let mut method = method.to_owned();
         let mut url = url.to_owned();
@@ -326,7 +347,7 @@ mod imp {
         for _ in 0..6 {
             let hdr: Vec<(&str, String)> =
                 headers.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
-            let raw = send_once(&method, &url, &hdr, body.as_deref())?;
+            let raw = send_once(&method, &url, &hdr, body.as_deref(), max_bytes)?;
             if (300..400).contains(&raw.status) {
                 let Some(loc) = raw.location.as_deref() else {
                     return Ok(HttpResponse {
@@ -360,15 +381,19 @@ mod imp {
 mod imp {
     use super::HttpResponse;
 
-    pub fn request(
+    pub fn request_with_limit(
         _method: &str,
         _url: &str,
         _headers: &[(&str, String)],
         _body: Option<&[u8]>,
+        _max_bytes: usize,
     ) -> Result<HttpResponse, String> {
         Err("account networking is currently implemented for Windows (WinHTTP) only".to_owned())
     }
 }
+
+/// Default response cap for ordinary API / JSON / artwork requests.
+pub const DEFAULT_MAX_BYTES: usize = 64 * 1024 * 1024;
 
 /// Blocking HTTP request. Returns status and body; transport failures come back as `Err`.
 pub fn request(
@@ -377,5 +402,16 @@ pub fn request(
     headers: &[(&str, String)],
     body: Option<&[u8]>,
 ) -> Result<HttpResponse, String> {
-    imp::request(method, url, headers, body)
+    imp::request_with_limit(method, url, headers, body, DEFAULT_MAX_BYTES)
+}
+
+/// Same as `request`, but stops reading with `Err` once the body exceeds `max_bytes`.
+pub fn request_with_limit(
+    method: &str,
+    url: &str,
+    headers: &[(&str, String)],
+    body: Option<&[u8]>,
+    max_bytes: usize,
+) -> Result<HttpResponse, String> {
+    imp::request_with_limit(method, url, headers, body, max_bytes)
 }

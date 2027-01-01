@@ -1122,8 +1122,10 @@ fn draw_toast(app: &mut PixelPlayer, ctx: &Context) {
     let s = app.scheme;
     let msg = t.text.clone();
     let font = font_semi(14.5);
-    let tw = ctx.fonts(|f| f.layout_no_wrap(msg.clone(), font.clone(), s.text)).size().x;
-    let w = (tw + 44.0).min(ctx.screen_rect().width() - 40.0);
+    let pad_x = 22.0;
+    let max_outer = (ctx.screen_rect().width() - 48.0).min(640.0).max(120.0);
+    let max_inner = (max_outer - pad_x * 2.0).max(60.0);
+    let galley = ctx.fonts(|f| f.layout(msg.clone(), font.clone(), s.text, max_inner));
     egui::Area::new(Id::new("pp-toast"))
         .order(egui::Order::Tooltip)
         .anchor(Align2::CENTER_BOTTOM, [0.0, -124.0])
@@ -1131,7 +1133,7 @@ fn draw_toast(app: &mut PixelPlayer, ctx: &Context) {
             egui::Frame::none()
                 .fill(s.card_hi2)
                 .rounding(22.0)
-                .inner_margin(egui::Margin::symmetric(22.0, 11.0))
+                .inner_margin(egui::Margin::symmetric(pad_x, 11.0))
                 .shadow(egui::epaint::Shadow {
                     offset: vec2(0.0, 6.0),
                     blur: 24.0,
@@ -1139,8 +1141,8 @@ fn draw_toast(app: &mut PixelPlayer, ctx: &Context) {
                     color: Color32::from_black_alpha(120),
                 })
                 .show(ui, |ui| {
-                    ui.set_max_width(w);
-                    let _ = ui.label(egui::RichText::new(msg).font(font).color(s.text));
+                    ui.set_max_width(max_inner);
+                    ui.label(galley);
                 });
         });
 }

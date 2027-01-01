@@ -13,7 +13,11 @@ impl PixelPlayer {
         let left_w = (rect.width() * 0.42).clamp(340.0, 560.0);
         let hero = Rect::from_min_size(rect.min, vec2(left_w, rect.height()));
         let stage = Rect::from_min_max(pos2(rect.left() + left_w - 30.0, rect.top()), rect.max);
-        let t = ui.input(|i| i.time) as f32;
+        let now = ui.input(|i| i.time);
+        // Motion settles after a short intro (or artwork change), so an idle Home needs no repaints.
+        // While scanning, keep the live clock so the indicator dots keep pulsing.
+        let anim = ((self.home_anim_until - now) / crate::app::HOME_ANIM_SECS as f64).clamp(0.0, 1.0);
+        let t = if self.scanning { now as f32 } else { (now * anim) as f32 };
 
         // ── hero title ──
         let size = (rect.height() * 0.168).clamp(64.0, 110.0);

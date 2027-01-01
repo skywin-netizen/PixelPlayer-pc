@@ -1,9 +1,8 @@
 // Hand-drawn vector icons (no icon font, no bitmaps) so everything stays crisp at any DPI.
 
-use eframe::egui::epaint::{Mesh, Vertex, WHITE_UV};
 use eframe::egui::{pos2, Color32, Painter, Pos2, Rect, Shape, Stroke};
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Icon {
     Play,
     Pause,
@@ -15,8 +14,11 @@ pub enum Icon {
     Heart,
     HeartFilled,
     Search,
+    SearchFilled,
     Home,
+    HomeFilled,
     Library,
+    LibraryFilled,
     Gear,
     More,
     MoreV,
@@ -134,79 +136,455 @@ fn arc_round(p: &Painter, r: Rect, cx: f32, cy: f32, rad: f32, a0: f32, a1: f32,
     }
 }
 
-/// Reference gear silhouette in R-normalised units (R = outer radius = 1): eight round lobes
-/// (radius 0.19, centres at 0.81) on a body disc (radius 0.68), plus small concave fillets
-/// (radius 0.03, tangent to lobe and body) in the valleys. Returns the outer radius at `theta`.
-fn gear_radius(theta: f32) -> f32 {
-    const BODY: f32 = 0.68;
-    const LOBE_C: f32 = 0.81;
-    const LOBE_R: f32 = 0.19;
-    const FILLET_R: f32 = 0.03;
-    const FILLET_D: f32 = BODY + FILLET_R;
-    // angle between a lobe axis and the fillet on its side: cos(phi) = (d^2 + c^2 - (r_l + r_f)^2) / (2 d c)
-    const FILLET_PHI: f32 = 0.25913; // ~14.85 degrees
-    const STEP: f32 = std::f32::consts::FRAC_PI_4;
-    const TAU: f32 = std::f32::consts::TAU;
-    let mut best = BODY;
-    for k in 0..8 {
-        let centre = k as f32 * STEP;
-        for (c0, dist, rad) in [
-            (centre, LOBE_C, LOBE_R),
-            (centre + FILLET_PHI, FILLET_D, FILLET_R),
-            (centre - FILLET_PHI, FILLET_D, FILLET_R),
-        ] {
-            let mut d = theta - c0;
-            d -= TAU * (d / TAU).round();
-            let perp = dist * d.sin();
-            if perp.abs() <= rad {
-                let rr = dist * d.cos() + (rad * rad - perp * perp).max(0.0).sqrt();
-                if rr > best {
-                    best = rr;
+// ── Material Symbols Rounded SVGs: exact path rendering ─────────────────────────────────────────
+// The nine icons below are drawn from their source SVG path data (viewBox 0 0 24 24) into a
+// coverage texture sized to the exact on-screen pixel box (no downscale blur), then painted tinted.
+// Fill uses even-odd scanline coverage (holes stay transparent, so the pill shows through);
+// strokes use a distance field (round caps and joins).
+
+struct PathLex<'a> {
+    b: &'a [u8],
+    i: usize,
+}
+
+impl PathLex<'_> {
+    fn sep(&mut self) {
+        while self.i < self.b.len() && (self.b[self.i].is_ascii_whitespace() || self.b[self.i] == b',') {
+            self.i += 1;
+        }
+    }
+
+    fn num(&mut self) -> Option<f32> {
+        self.sep();
+        let start = self.i;
+        if self.i < self.b.len() && (self.b[self.i] == b'+' || self.b[self.i] == b'-') {
+            self.i += 1;
+        }
+        let mut digits = false;
+        while self.i < self.b.len() && self.b[self.i].is_ascii_digit() {
+            self.i += 1;
+            digits = true;
+        }
+        if self.i < self.b.len() && self.b[self.i] == b'.' {
+            self.i += 1;
+            while self.i < self.b.len() && self.b[self.i].is_ascii_digit() {
+                self.i += 1;
+                digits = true;
+            }
+        }
+        if digits && self.i < self.b.len() && (self.b[self.i] == b'e' || self.b[self.i] == b'E') {
+            let save = self.i;
+            self.i += 1;
+            if self.i < self.b.len() && (self.b[self.i] == b'+' || self.b[self.i] == b'-') {
+                self.i += 1;
+            }
+            let mut exp_digits = false;
+            while self.i < self.b.len() && self.b[self.i].is_ascii_digit() {
+                self.i += 1;
+                exp_digits = true;
+            }
+            if !exp_digits {
+                self.i = save;
+            }
+        }
+        if !digits {
+            self.i = start;
+            return None;
+        }
+        std::str::from_utf8(&self.b[start..self.i]).ok()?.parse().ok()
+    }
+}
+
+fn svg_arc(x1: f32, y1: f32, mut rx: f32, mut ry: f32, rot_deg: f32, large: bool, sweep: bool, x2: f32, y2: f32, out: &mut Vec<(f32, f32)>) {
+    use std::f32::consts::{PI, TAU};
+    if rx == 0.0 || ry == 0.0 {
+        out.push((x2, y2));
+        return;
+    }
+    rx = rx.abs();
+    ry = ry.abs();
+    let phi = rot_deg.to_radians();
+    let (sp, cp) = phi.sin_cos();
+    let dx = (x1 - x2) * 0.5;
+    let dy = (y1 - y2) * 0.5;
+    let x1p = cp * dx + sp * dy;
+    let y1p = -sp * dx + cp * dy;
+    let lam = (x1p * x1p) / (rx * rx) + (y1p * y1p) / (ry * ry);
+    if lam > 1.0 {
+        let k = lam.sqrt();
+        rx *= k;
+        ry *= k;
+    }
+    let num = (rx * rx * ry * ry - rx * rx * y1p * y1p - ry * ry * x1p * x1p).max(0.0);
+    let den = rx * rx * y1p * y1p + ry * ry * x1p * x1p;
+    let mut coef = if den > 0.0 { (num / den).sqrt() } else { 0.0 };
+    if large == sweep {
+        coef = -coef;
+    }
+    let cxp = coef * rx * y1p / ry;
+    let cyp = -coef * ry * x1p / rx;
+    let cx = cp * cxp - sp * cyp + (x1 + x2) * 0.5;
+    let cy = sp * cxp + cp * cyp + (y1 + y2) * 0.5;
+    let angle = |ux: f32, uy: f32, vx: f32, vy: f32| -> f32 {
+        let dot = ux * vx + uy * vy;
+        let len = (ux * ux + uy * uy).sqrt() * (vx * vx + vy * vy).sqrt();
+        let mut a = (dot / len.max(1e-9)).clamp(-1.0, 1.0).acos();
+        if ux * vy - uy * vx < 0.0 {
+            a = -a;
+        }
+        a
+    };
+    let ux = (x1p - cxp) / rx;
+    let uy = (y1p - cyp) / ry;
+    let vx = (-x1p - cxp) / rx;
+    let vy = (-y1p - cyp) / ry;
+    let theta1 = angle(1.0, 0.0, ux, uy);
+    let mut dtheta = angle(ux, uy, vx, vy);
+    if !sweep && dtheta > 0.0 {
+        dtheta -= TAU;
+    }
+    if sweep && dtheta < 0.0 {
+        dtheta += TAU;
+    }
+    let n = ((dtheta.abs() / (PI / 32.0)).ceil() as usize).max(1);
+    for k in 1..=n {
+        let t = theta1 + dtheta * k as f32 / n as f32;
+        let (st, ct) = t.sin_cos();
+        out.push((cx + cp * rx * ct - sp * ry * st, cy + sp * rx * ct + cp * ry * st));
+    }
+}
+
+/// Parses the SVG path subset used by the icons: M/L/H/V/Q/A/Z (absolute and relative).
+fn parse_svg_path(d: &str) -> Vec<(Vec<(f32, f32)>, bool)> {
+    let mut lex = PathLex { b: d.as_bytes(), i: 0 };
+    let mut subs: Vec<(Vec<(f32, f32)>, bool)> = Vec::new();
+    let mut cur: Vec<(f32, f32)> = Vec::new();
+    let mut pos = (0.0f32, 0.0f32);
+    let mut start = pos;
+    while !d.is_empty() {
+        lex.sep();
+        if lex.i >= lex.b.len() {
+            break;
+        }
+        let cmd = lex.b[lex.i];
+        if !cmd.is_ascii_alphabetic() {
+            break;
+        }
+        lex.i += 1;
+        if cmd == b'Z' || cmd == b'z' {
+            if cur.len() > 1 {
+                subs.push((std::mem::take(&mut cur), true));
+            } else {
+                cur.clear();
+            }
+            pos = start;
+            continue;
+        }
+        let rel = cmd.is_ascii_lowercase();
+        let mut first = true;
+        loop {
+            lex.sep();
+            if lex.i >= lex.b.len() || lex.b[lex.i].is_ascii_alphabetic() {
+                break;
+            }
+            let (ox, oy) = if rel { pos } else { (0.0, 0.0) };
+            match cmd.to_ascii_uppercase() {
+                b'M' => {
+                    let (Some(x), Some(y)) = (lex.num(), lex.num()) else { break };
+                    let p = (x + ox, y + oy);
+                    if first {
+                        if cur.len() > 1 {
+                            subs.push((std::mem::take(&mut cur), false));
+                        } else {
+                            cur.clear();
+                        }
+                        cur.push(p);
+                        start = p;
+                    } else {
+                        cur.push(p);
+                    }
+                    pos = p;
+                }
+                b'L' => {
+                    let (Some(x), Some(y)) = (lex.num(), lex.num()) else { break };
+                    pos = (x + ox, y + oy);
+                    cur.push(pos);
+                }
+                b'H' => {
+                    let Some(x) = lex.num() else { break };
+                    pos = (x + ox, pos.1);
+                    cur.push(pos);
+                }
+                b'V' => {
+                    let Some(y) = lex.num() else { break };
+                    pos = (pos.0, y + oy);
+                    cur.push(pos);
+                }
+                b'Q' => {
+                    let (Some(cx), Some(cy), Some(x), Some(y)) = (lex.num(), lex.num(), lex.num(), lex.num()) else { break };
+                    let c = (cx + ox, cy + oy);
+                    let e = (x + ox, y + oy);
+                    let p0 = pos;
+                    for k in 1..=16 {
+                        let t = k as f32 / 16.0;
+                        let mt = 1.0 - t;
+                        cur.push((
+                            mt * mt * p0.0 + 2.0 * mt * t * c.0 + t * t * e.0,
+                            mt * mt * p0.1 + 2.0 * mt * t * c.1 + t * t * e.1,
+                        ));
+                    }
+                    pos = e;
+                }
+                b'A' => {
+                    let (Some(rx), Some(ry), Some(rot), Some(large), Some(sweep), Some(x), Some(y)) =
+                        (lex.num(), lex.num(), lex.num(), lex.num(), lex.num(), lex.num(), lex.num())
+                    else {
+                        break;
+                    };
+                    let e = (x + ox, y + oy);
+                    svg_arc(pos.0, pos.1, rx, ry, rot, large != 0.0, sweep != 0.0, e.0, e.1, &mut cur);
+                    pos = e;
+                }
+                _ => break,
+            }
+            first = false;
+        }
+    }
+    if cur.len() > 1 {
+        subs.push((cur, false));
+    }
+    subs
+}
+
+fn blend_at(cov: &mut [f32], idx: usize, c: f32, alpha: f32) {
+    if c <= 0.0 {
+        return;
+    }
+    let c = c * alpha;
+    cov[idx] = 1.0 - (1.0 - cov[idx]) * (1.0 - c);
+}
+
+fn add_span(cov: &mut [f32], row: usize, a: f32, b: f32, w: f32, res: usize) {
+    let a = a.clamp(0.0, res as f32);
+    let b = b.clamp(0.0, res as f32);
+    if b <= a {
+        return;
+    }
+    let ia = a.floor() as usize;
+    let ib = (b.ceil() as usize).min(res);
+    for px in ia..ib {
+        let l = a.max(px as f32);
+        let r = b.min(px as f32 + 1.0);
+        if r > l {
+            cov[row * res + px] += (r - l) * w;
+        }
+    }
+}
+
+/// Even-odd scanline fill over closed subpaths, with 8 subrows per pixel row.
+fn fill_paths(cov: &mut [f32], paths: &[&str], alpha: f32, res: usize) {
+    const SUB: usize = 8;
+    let scale = res as f32 / 24.0;
+    let mut edges: Vec<(f32, f32, f32, f32)> = Vec::new();
+    for d in paths {
+        for (pts, _) in parse_svg_path(d) {
+            let n = pts.len();
+            for i in 0..n {
+                let a = pts[i];
+                let b = pts[(i + 1) % n];
+                if (a.1 - b.1).abs() > 1e-6 {
+                    edges.push((a.0, a.1, b.0, b.1));
                 }
             }
         }
     }
-    best
+    let mut tmp = vec![0.0f32; res * res];
+    let mut xs: Vec<f32> = Vec::new();
+    for row in 0..res {
+        for s in 0..SUB {
+            let y = (row as f32 + (s as f32 + 0.5) / SUB as f32) / scale;
+            xs.clear();
+            for &(x1, y1, x2, y2) in &edges {
+                if (y1 > y) != (y2 > y) {
+                    xs.push((x1 + (y - y1) * (x2 - x1) / (y2 - y1)) * scale);
+                }
+            }
+            xs.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+            let mut k = 0;
+            while k + 1 < xs.len() {
+                add_span(&mut tmp, row, xs[k], xs[k + 1], 1.0 / SUB as f32, res);
+                k += 2;
+            }
+        }
+    }
+    for i in 0..cov.len() {
+        let c = tmp[i].min(1.0) * alpha;
+        if c > 0.0 {
+            cov[i] = 1.0 - (1.0 - cov[i]) * (1.0 - c);
+        }
+    }
 }
 
-/// Gear icon as a single triangle-strip ring mesh: outer clover silhouette -> opaque fill ->
-/// round bore, with 1 px transparent feather bands outside the silhouette and inside the bore.
-/// Drawn as one mesh so nothing overlaps (separate AA circles/strokes leave seams at 24-28 px).
-fn gear_mesh(r: Rect, color: Color32) -> Mesh {
-    const N: usize = 96; // 12 segments per tooth
-    const BIG: f32 = 0.44; // outer radius in icon units (glyph spans 0.88 of the box)
-    const HOLE: f32 = 0.285; // bore radius in R units
-    const FEATHER: f32 = 1.0; // px
-    let s = r.width();
-    let c = r.center();
-    let clear = Color32::TRANSPARENT;
-    let mut mesh = Mesh::default();
-    for i in 0..N {
-        let theta = i as f32 / N as f32 * std::f32::consts::TAU;
-        let (st, ct) = theta.sin_cos();
-        let ro = gear_radius(theta) * BIG * s;
-        let ri = HOLE * BIG * s;
-        let radii = [ro + FEATHER, ro, ri, (ri - FEATHER).max(0.0)];
-        let cols = [clear, color, color, clear];
-        for j in 0..4 {
-            mesh.vertices.push(Vertex {
-                pos: pos2(c.x + radii[j] * ct, c.y + radii[j] * st),
-                uv: WHITE_UV,
-                color: cols[j],
-            });
+/// Round-capped / round-joined stroke coverage via the distance field of its polyline segments.
+fn stroke_path(cov: &mut [f32], paths: &[&str], width: f32, res: usize) {
+    let scale = res as f32 / 24.0;
+    let mut segs: Vec<(f32, f32, f32, f32)> = Vec::new();
+    for d in paths {
+        for (pts, closed) in parse_svg_path(d) {
+            let n = pts.len();
+            let m = if closed { n } else { n.saturating_sub(1) };
+            for i in 0..m {
+                let a = pts[i];
+                let b = pts[(i + 1) % n];
+                segs.push((a.0 * scale, a.1 * scale, b.0 * scale, b.1 * scale));
+            }
         }
     }
-    for i in 0..N {
-        let i1 = (i + 1) % N;
-        for band in 0..3usize {
-            let a = (i * 4 + band) as u32;
-            let b = (i1 * 4 + band) as u32;
-            let c2 = (i1 * 4 + band + 1) as u32;
-            let d = (i * 4 + band + 1) as u32;
-            mesh.indices.extend_from_slice(&[a, b, c2, a, c2, d]);
+    let hw = width * 0.5 * scale;
+    for row in 0..res {
+        for col in 0..res {
+            let px = col as f32 + 0.5;
+            let py = row as f32 + 0.5;
+            let mut best = 0.0f32;
+            for &(x1, y1, x2, y2) in &segs {
+                let dx = x2 - x1;
+                let dy = y2 - y1;
+                let l2 = dx * dx + dy * dy;
+                let t = if l2 > 1e-9 { (((px - x1) * dx + (py - y1) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
+                let qx = x1 + dx * t - px;
+                let qy = y1 + dy * t - py;
+                let c = (hw + 0.5 - (qx * qx + qy * qy).sqrt()).clamp(0.0, 1.0);
+                if c > best {
+                    best = c;
+                    if best >= 1.0 {
+                        break;
+                    }
+                }
+            }
+            if best > 0.0 {
+                blend_at(cov, row * res + col, best, 1.0);
+            }
         }
     }
-    mesh
+}
+
+fn fill_circle(cov: &mut [f32], cx: f32, cy: f32, rad: f32, alpha: f32, res: usize) {
+    let scale = res as f32 / 24.0;
+    let ccx = cx * scale;
+    let ccy = cy * scale;
+    let r = rad * scale;
+    let x0 = ((ccx - r - 1.0).floor().max(0.0)) as usize;
+    let x1 = ((ccx + r + 1.0).ceil().min(res as f32)) as usize;
+    let y0 = ((ccy - r - 1.0).floor().max(0.0)) as usize;
+    let y1 = ((ccy + r + 1.0).ceil().min(res as f32)) as usize;
+    for row in y0..y1 {
+        for col in x0..x1 {
+            let dx = col as f32 + 0.5 - ccx;
+            let dy = row as f32 + 0.5 - ccy;
+            let c = (r + 0.5 - (dx * dx + dy * dy).sqrt()).clamp(0.0, 1.0);
+            blend_at(cov, row * res + col, c, alpha);
+        }
+    }
+}
+
+fn stroke_circle(cov: &mut [f32], cx: f32, cy: f32, rad: f32, width: f32, res: usize) {
+    let scale = res as f32 / 24.0;
+    let ccx = cx * scale;
+    let ccy = cy * scale;
+    let r = rad * scale;
+    let hw = width * 0.5 * scale;
+    let x0 = ((ccx - r - hw - 1.0).floor().max(0.0)) as usize;
+    let x1 = ((ccx + r + hw + 1.0).ceil().min(res as f32)) as usize;
+    let y0 = ((ccy - r - hw - 1.0).floor().max(0.0)) as usize;
+    let y1 = ((ccy + r + hw + 1.0).ceil().min(res as f32)) as usize;
+    for row in y0..y1 {
+        for col in x0..x1 {
+            let dx = col as f32 + 0.5 - ccx;
+            let dy = row as f32 + 0.5 - ccy;
+            let c = (hw + 0.5 - ((dx * dx + dy * dy).sqrt() - r).abs()).clamp(0.0, 1.0);
+            blend_at(cov, row * res + col, c, 1.0);
+        }
+    }
+}
+
+fn build_icon_coverage(icon: Icon, res: usize) -> Vec<f32> {
+    let mut cov = vec![0.0f32; res * res];
+    match icon {
+        Icon::Home => {
+            stroke_path(&mut cov, &["M10.9 4.15a1.75 1.75 0 0 1 2.2 0l5.95 4.86a2.1 2.1 0 0 1 .77 1.62V17.9a2.1 2.1 0 0 1-2.1 2.1H6.28a2.1 2.1 0 0 1-2.1-2.1v-7.27a2.1 2.1 0 0 1 .77-1.62Z"], 1.9, res);
+            stroke_path(&mut cov, &["M9.8 19.9v-4.2a2.2 2.2 0 0 1 4.4 0v4.2"], 1.9, res);
+        }
+        Icon::HomeFilled => {
+            fill_paths(&mut cov, &["M10.75 3.68a2 2 0 0 1 2.5 0l6.25 5.15a2.5 2.5 0 0 1 .9 1.92V18.2a2.6 2.6 0 0 1-2.6 2.6h-3.1a.9.9 0 0 1-.9-.9v-4.4a1.8 1.8 0 0 0-3.6 0v4.4a.9.9 0 0 1-.9.9H6.2a2.6 2.6 0 0 1-2.6-2.6v-7.45a2.5 2.5 0 0 1 .9-1.92Z"], 1.0, res);
+        }
+        Icon::Search => {
+            stroke_circle(&mut cov, 10.4, 10.4, 6.1, 1.95, res);
+            stroke_path(&mut cov, &["M14.95 14.95L19.6 19.6"], 1.95, res);
+        }
+        Icon::SearchFilled => {
+            fill_circle(&mut cov, 10.4, 10.4, 6.1, 0.18, res);
+            stroke_circle(&mut cov, 10.4, 10.4, 6.1, 2.65, res);
+            stroke_path(&mut cov, &["M15.0 15.0L19.6 19.6"], 2.8, res);
+        }
+        Icon::Library => {
+            stroke_path(&mut cov, &["M4.0 8.2v9.6a2.8 2.8 0 0 0 2.8 2.8h9.6"], 1.85, res);
+            stroke_path(&mut cov, &["M10.2 3.4H17.6A3 3 0 0 1 20.6 6.4V13.8A3 3 0 0 1 17.6 16.8H10.2A3 3 0 0 1 7.2 13.8V6.4A3 3 0 0 1 10.2 3.4Z"], 1.85, res);
+            fill_circle(&mut cov, 12.4, 12.0, 1.85, 1.0, res);
+            stroke_path(&mut cov, &["M13.525 12.0V6.975h2.525"], 1.65, res);
+        }
+        Icon::LibraryFilled => {
+            stroke_path(&mut cov, &["M3.9 7.9v9.9a2.9 2.9 0 0 0 2.9 2.9h9.9"], 2.0, res);
+            fill_paths(&mut cov, &["M10.3 3.4H17.5A3.1 3.1 0 0 1 20.6 6.5V13.7A3.1 3.1 0 0 1 17.5 16.8H10.3A3.1 3.1 0 0 1 7.2 13.7V6.5A3.1 3.1 0 0 1 10.3 3.4ZM14.35 12A1.95 1.95 0 1 1 12.7 10.073V6.975A0.825 0.825 0 0 1 13.525 6.15H16.05A0.825 0.825 0 0 1 16.05 7.8H14.35Z"], 1.0, res);
+        }
+        Icon::Gear => {
+            fill_paths(&mut cov, &["M9.21 6.06 Q9.99 5.61 10.07 4.71 L10.18 3.55 Q10.27 2.66 11.17 2.66 L12.83 2.66 Q13.73 2.66 13.82 3.55 L13.93 4.71 Q14.01 5.61 14.79 6.06 L15.75 6.61 Q16.53 7.06 17.35 6.69 L18.40 6.20 Q19.22 5.83 19.67 6.61 L20.51 8.05 Q20.96 8.83 20.22 9.35 L19.27 10.03 Q18.54 10.55 18.54 11.45 L18.54 12.55 Q18.54 13.45 19.27 13.97 L20.22 14.65 Q20.96 15.17 20.51 15.95 L19.67 17.39 Q19.22 18.17 18.40 17.80 L17.35 17.31 Q16.53 16.94 15.75 17.39 L14.79 17.94 Q14.01 18.39 13.93 19.29 L13.82 20.45 Q13.73 21.34 12.83 21.34 L11.17 21.34 Q10.27 21.34 10.18 20.45 L10.07 19.29 Q9.99 18.39 9.21 17.94 L8.25 17.39 Q7.47 16.94 6.65 17.31 L5.60 17.80 Q4.78 18.17 4.33 17.39 L3.49 15.95 Q3.04 15.17 3.78 14.65 L4.73 13.97 Q5.46 13.45 5.46 12.55 L5.46 11.45 Q5.46 10.55 4.73 10.03 L3.78 9.35 Q3.04 8.83 3.49 8.05 L4.33 6.61 Q4.78 5.83 5.60 6.20 L6.65 6.69 Q7.47 7.06 8.25 6.61 Z M15.3 12A3.3 3.3 0 1 1 8.7 12A3.3 3.3 0 1 1 15.3 12Z"], 1.0, res);
+        }
+        Icon::Lyrics => {
+            stroke_path(&mut cov, &["M3.6 7.2H13.4M3.6 12H12.2M3.6 16.8H9.2"], 2.35, res);
+            fill_circle(&mut cov, 15.3, 16.5, 2.55, 1.0, res);
+            stroke_path(&mut cov, &["M17.1 16.5V7.3H20.4"], 2.15, res);
+        }
+        Icon::Rescan => {
+            stroke_path(&mut cov, &["M18.92 13.98A7.2 7.2 0 1 1 17.35 7.18"], 2.55, res);
+            stroke_path(&mut cov, &["M17.85 3.25V7.65H13.45"], 2.55, res);
+        }
+        _ => {}
+    }
+    cov
+}
+
+thread_local! {
+    static SVG_ICON_TEX: std::cell::RefCell<std::collections::HashMap<(Icon, usize), eframe::egui::TextureHandle>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+fn svg_icon_texture(ctx: &eframe::egui::Context, icon: Icon, px: usize) -> eframe::egui::TextureHandle {
+    SVG_ICON_TEX.with(|cell| {
+        let mut map = cell.borrow_mut();
+        if let Some(t) = map.get(&(icon, px)) {
+            return t.clone();
+        }
+        let cov = build_icon_coverage(icon, px);
+        let pixels: Vec<Color32> = cov
+            .iter()
+            .map(|&a| Color32::from_rgba_unmultiplied(255, 255, 255, (a.clamp(0.0, 1.0) * 255.0).round() as u8))
+            .collect();
+        let img = eframe::egui::ColorImage { size: [px, px], pixels };
+        let tex = ctx.load_texture(format!("pp-svg-{icon:?}-{px}"), img, eframe::egui::TextureOptions::LINEAR);
+        map.insert((icon, px), tex.clone());
+        tex
+    })
+}
+
+/// Renders a Material Symbols Rounded icon from its exact SVG geometry, tinted `color`.
+/// The texture is rasterised at the icon's real on-screen pixel size, so edges stay crisp at any
+/// DPI and scale-pop animation; holes stay transparent, so the pill shows through.
+pub fn draw_nav(p: &Painter, icon: Icon, rect: Rect, color: Color32, _cutout: Color32) {
+    let ppp = p.ctx().pixels_per_point();
+    let px = ((rect.width() * ppp).ceil() as usize).clamp(8, 256);
+    let tex = svg_icon_texture(p.ctx(), icon, px);
+    let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+    p.image(tex.id(), rect, uv, color);
 }
 
 pub fn draw(p: &Painter, icon: Icon, rect: Rect, color: Color32) {
@@ -272,42 +650,11 @@ pub fn draw(p: &Painter, icon: Icon, rect: Rect, color: Color32) {
             }
             poly(p, r, &pts, true, w, color);
         }
-        Icon::Search => {
-            p.circle_stroke(pt(r, -0.07, -0.07), 0.24 * s, Stroke::new(w * s, color));
-            line(p, r, (0.11, 0.11), (0.37, 0.37), 0.095, color);
-        }
-        Icon::Home => {
-            poly(
-                p,
-                r,
-                &[
-                    (-0.33, 0.38),
-                    (-0.33, 0.02),
-                    (-0.46, 0.02),
-                    (0.0, -0.38),
-                    (0.46, 0.02),
-                    (0.33, 0.02),
-                    (0.33, 0.38),
-                    (-0.33, 0.38),
-                ],
-                false,
-                w,
-                color,
-            );
-            poly(p, r, &[(-0.09, 0.38), (-0.09, 0.14), (0.09, 0.14), (0.09, 0.38)], false, w * 0.9, color);
-        }
-        Icon::Library => {
-            line(p, r, (-0.42, -0.32), (-0.42, 0.32), 0.09, color);
-            line(p, r, (-0.27, -0.32), (-0.27, 0.32), 0.09, color);
-            let body = Rect::from_min_max(pt(r, -0.13, -0.32), pt(r, 0.42, 0.32));
-            p.rect_stroke(body, s * 0.07, Stroke::new(w * s, color));
-            dot(p, r, 0.045, 0.16, 0.075, color);
-            line(p, r, (0.105, 0.16), (0.105, -0.16), 0.06, color);
-            line(p, r, (0.105, -0.16), (0.24, -0.10), 0.06, color);
+        Icon::Search | Icon::Home | Icon::Library | Icon::SearchFilled | Icon::HomeFilled | Icon::LibraryFilled => {
+            draw_nav(p, icon, r, color, Color32::TRANSPARENT);
         }
         Icon::Gear => {
-            // One feathered mesh (see `gear_mesh`): no overlapping shapes, no seams.
-            p.add(Shape::mesh(gear_mesh(r, color)));
+            draw_nav(p, icon, r, color, Color32::TRANSPARENT);
         }
         Icon::More => {
             for x in [-0.25f32, 0.0, 0.25] {
@@ -324,12 +671,7 @@ pub fn draw(p: &Painter, icon: Icon, rect: Rect, color: Color32) {
             poly(p, r, &[(-0.06, -0.22), (-0.29, 0.0), (-0.06, 0.22)], false, 0.10, color);
         }
         Icon::Lyrics => {
-            poly(p, r, &[(-0.38, -0.24), (0.06, -0.24)], false, w, color);
-            poly(p, r, &[(-0.38, 0.0), (0.16, 0.0)], false, w, color);
-            poly(p, r, &[(-0.38, 0.24), (-0.14, 0.24)], false, w, color);
-            dot(p, r, 0.24, 0.25, 0.085, color);
-            line(p, r, (0.305, 0.25), (0.305, -0.18), 0.065, color);
-            poly(p, r, &[(0.305, -0.18), (0.44, -0.10)], false, 0.065, color);
+            draw_nav(p, icon, r, color, Color32::TRANSPARENT);
         }
         Icon::Folder => {
             poly(
@@ -350,16 +692,7 @@ pub fn draw(p: &Painter, icon: Icon, rect: Rect, color: Color32) {
             );
         }
         Icon::Rescan => {
-            arc(p, r, 0.0, 0.0, 0.30, -50.0, 240.0, w, color);
-            // arrow head at the end (240°)
-            let a = 240f32.to_radians();
-            let tip = (0.30 * a.cos(), 0.30 * a.sin());
-            let t = (-a.sin(), a.cos());
-            let px = a.cos();
-            let py = a.sin();
-            let p1 = (tip.0 - t.0 * 0.16 + px * 0.12, tip.1 - t.1 * 0.16 + py * 0.12);
-            let p2 = (tip.0 - t.0 * 0.16 - px * 0.12, tip.1 - t.1 * 0.16 - py * 0.12);
-            tri(p, r, [tip, p1, p2], color);
+            draw_nav(p, icon, r, color, Color32::TRANSPARENT);
         }
         Icon::Volume => {
             // Soft flared horn + three round-capped arcs (reference glyph).
@@ -460,40 +793,27 @@ pub fn draw(p: &Painter, icon: Icon, rect: Rect, color: Color32) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eframe::egui::vec2;
 
     #[test]
-    fn gear_silhouette_matches_reference_profile() {
-        // outer radius in R units sampled like the reference measurements
-        assert!((gear_radius(0.0) - 1.0).abs() < 1e-4);
-        assert!((gear_radius(45f32.to_radians()) - 1.0).abs() < 1e-4);
-        assert!((gear_radius(10f32.to_radians()) - 0.925).abs() < 0.01);
-        assert!((gear_radius(20f32.to_radians()) - 0.68).abs() < 1e-4);
-        assert!((gear_radius(22.5f32.to_radians()) - 0.68).abs() < 1e-4);
+    fn svg_gear_has_six_filled_teeth_and_round_bore() {
+        let cov = build_icon_coverage(Icon::Gear, 128);
+        let at = |x: f32, y: f32| cov[(y * 128.0 / 24.0) as usize * 128 + (x * 128.0 / 24.0) as usize];
+        assert!(at(12.0, 3.2) > 0.9, "top tooth tip is filled");
+        assert!(at(12.0, 12.0) < 0.05, "centre bore is transparent");
+        assert!(at(12.0, 16.3) > 0.9, "ring below the bore is filled");
+        assert!(at(5.0, 5.0) < 0.05, "corner is empty");
     }
 
     #[test]
-    fn gear_is_one_feathered_mesh() {
-        let r = Rect::from_min_size(pos2(0.0, 0.0), vec2(24.0, 24.0));
-        let c = Color32::from_rgb(10, 20, 30);
-        let m = gear_mesh(r, c);
-        assert_eq!(m.vertices.len(), 96 * 4);
-        assert_eq!(m.indices.len(), 96 * 3 * 6);
-        assert!(m.indices.iter().all(|&i| (i as usize) < m.vertices.len()));
-        for i in 0..96 {
-            let ring = &m.vertices[i * 4..i * 4 + 4];
-            assert_eq!(ring[0].color.a(), 0, "outer feather transparent");
-            assert_eq!(ring[1].color, c);
-            assert_eq!(ring[2].color, c);
-            assert_eq!(ring[3].color.a(), 0, "bore feather transparent");
-            // radii strictly decrease: outer feather > silhouette > bore > bore feather
-            let rad = |v: &Vertex| ((v.pos.x - r.center().x).powi(2) + (v.pos.y - r.center().y).powi(2)).sqrt();
-            assert!(rad(&ring[0]) > rad(&ring[1]) && rad(&ring[1]) > rad(&ring[2]) && rad(&ring[2]) > rad(&ring[3]));
-        }
-        // tooth peak at 0 deg: 0.44 * 24 + 1 px feather; valley at 22.5 deg: 0.68 * 0.44 * 24
-        assert!((m.vertices[0].pos.x - (r.center().x + 0.44 * 24.0 + 1.0)).abs() < 0.02);
-        let vi = 6; // 6 / 96 * 360 = 22.5 deg
-        let want = (0.68 * 0.44 * 24.0 + 1.0) * (22.5f32.to_radians().cos());
-        assert!((m.vertices[vi * 4].pos.x - r.center().x - want).abs() < 0.05);
+    fn svg_home_door_and_search_ring_are_transparent() {
+        let home = build_icon_coverage(Icon::HomeFilled, 128);
+        let hat = |x: f32, y: f32| home[(y * 128.0 / 24.0) as usize * 128 + (x * 128.0 / 24.0) as usize];
+        assert!(hat(12.0, 8.0) > 0.9, "roof is filled");
+        assert!(hat(12.0, 18.5) < 0.05, "door cutout shows the pill through");
+        let search = build_icon_coverage(Icon::Search, 128);
+        let sat = |x: f32, y: f32| search[(y * 128.0 / 24.0) as usize * 128 + (x * 128.0 / 24.0) as usize];
+        assert!(sat(10.4, 10.4) < 0.05, "lens interior is empty");
+        assert!(sat(10.4, 4.3) > 0.8, "lens ring is stroked");
+        assert!(sat(18.5, 18.5) > 0.8, "handle is stroked");
     }
 }

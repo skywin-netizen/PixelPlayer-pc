@@ -148,6 +148,9 @@ struct CacheFile {
     songs: Vec<Song>,
 }
 
+/// How long Home's collage / placeholder motion runs after the tab or artwork changes.
+pub const HOME_ANIM_SECS: f32 = 1.4;
+
 pub struct CollageItem {
     pub tex: TextureHandle,
     pub cx: f32,
@@ -237,6 +240,15 @@ pub struct CloudPlayResult {
     seq: u64,
     track: RemoteTrack,
     result: Result<PathBuf, String>,
+}
+
+/// Transport command sent to the active Spotify device on a worker thread.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpotifyCtl {
+    /// `paused = true` pauses the device, `false` resumes it.
+    PlayPause(bool),
+    Next,
+    Seek(u64),
 }
 
 pub struct CloudPlaylistMsg {
@@ -399,6 +411,9 @@ pub struct PixelPlayer {
     pub pending_thumb: HashSet<String>,
     pub collage: Vec<CollageItem>,
     pub collage_key: String,
+    /// Home collage motion (bob / breathe / orbit) runs only until this time, then settles.
+    pub home_anim_until: f64,
+    home_active: bool,
 
     pub lyrics: Option<LyricsDoc>,
     pub lyrics_key: Option<String>,
@@ -468,6 +483,13 @@ pub struct PixelPlayer {
     pub search_changed_at: f64,
     /// Result channel for "play on Spotify" actions (toasted when it lands).
     pub spotify_rx: Option<Receiver<Result<String, String>>>,
+    /// True while the active transport is the user's Spotify device (Web API playback).
+    pub spotify_active: bool,
+    /// In-flight Spotify transport command and its result channel.
+    pub spotify_ctl_rx: Option<Receiver<Result<(), String>>>,
+    pub spotify_ctl_pending: Option<SpotifyCtl>,
+    /// Global media-key commands from `hotkeys::start` (None in headless tests).
+    pub media_rx: Option<Receiver<crate::hotkeys::MediaCmd>>,
     /// "Reset to default" confirmation dialog is open.
     pub reset_confirm: bool,
     pub frame_time: f64,
@@ -667,6 +689,8 @@ impl PixelPlayer {
             pending_thumb: HashSet::new(),
             collage: Vec::new(),
             collage_key: String::new(),
+            home_anim_until: 0.0,
+            home_active: false,
             lyrics: None,
             lyrics_key: None,
             lyrics_scroll: 0.0,
@@ -715,6 +739,10 @@ impl PixelPlayer {
             search_last_query: String::new(),
             search_changed_at: 0.0,
             spotify_rx: None,
+            spotify_active: false,
+            spotify_ctl_rx: None,
+            spotify_ctl_pending: None,
+            media_rx: None,
             reset_confirm: false,
             frame_time: 0.0,
             spin: 0.0,
@@ -1262,6 +1290,7 @@ impl PixelPlayer {
         } else {
             idx
         };
+        self.spotify_active = false;
         self.cloud_queue = Some(CloudQueue { provider, tracks, pos });
         self.fail_streak = 0;
         self.start_cloud_pos(ctx);
@@ -1298,13 +1327,60 @@ impl PixelPlayer {
         match spawned {
             Ok(_) => {
                 self.spotify_rx = Some(rx);
+                self.spotify_active = true;
+                self.playing = false;
                 self.toast(format!(
                     "Sending {} track{} to Spotify…",
                     count,
                     if count == 1 { "" } else { "s" }
                 ));
             }
-            Err(e) => self.toast(format!("Spotify: {e}")),
+            Err(e) => {
+                self.spotify_active = false;
+                self.toast(format!("Spotify: {e}"));
+            }
+        }
+    }
+
+    /// Run a Spotify transport command off the UI thread; the result is toasted in
+    /// `update_all`. While one is in flight additional commands are ignored.
+    fn spotify_control(&mut self, ctx: &Context, op: SpotifyCtl) {
+        if self.spotify_ctl_rx.is_some() {
+            return;
+        }
+        let Some(link) = self.accounts.link(Provider::Spotify).cloned() else {
+            if let SpotifyCtl::PlayPause(paused) = op {
+                // Roll the optimistic `playing` flip back.
+                self.playing = paused;
+            }
+            self.toast("Spotify is not connected");
+            return;
+        };
+        let (tx, rx) = mpsc::channel();
+        let ctx2 = ctx.clone();
+        let spawned = std::thread::Builder::new()
+            .name("pp-spotify-ctl".into())
+            .spawn(move || {
+                let mut link = link;
+                let res = crate::accounts::spotify_token(&mut link).and_then(|t| match op {
+                    SpotifyCtl::PlayPause(paused) => crate::accounts::spotify_set_paused(&t, paused),
+                    SpotifyCtl::Next => crate::accounts::spotify_next(&t),
+                    SpotifyCtl::Seek(ms) => crate::accounts::spotify_seek(&t, ms),
+                });
+                let _ = tx.send(res);
+                ctx2.request_repaint();
+            });
+        match spawned {
+            Ok(_) => {
+                self.spotify_ctl_rx = Some(rx);
+                self.spotify_ctl_pending = Some(op);
+            }
+            Err(e) => {
+                if let SpotifyCtl::PlayPause(paused) = op {
+                    self.playing = paused;
+                }
+                self.toast(format!("Spotify: {e}"));
+            }
         }
     }
 
@@ -1610,11 +1686,52 @@ impl PixelPlayer {
         if let Some(res) = sp_res {
             self.spotify_rx = None;
             match res {
-                Ok(msg) => self.toast(msg),
-                Err(e) => self.toast(format!("Spotify: {e}")),
+                Ok(msg) => {
+                    // Spotify is now the active transport: drop local/cloud playback.
+                    if let Some(e) = &self.audio {
+                        e.stop();
+                    }
+                    self.spotify_active = true;
+                    self.playing = true;
+                    self.cloud_queue = None;
+                    self.cloud_loading = false;
+                    self.cloud_play_seq += 1;
+                    self.cloud_play_rx = None;
+                    self.toast(msg);
+                }
+                Err(e) => {
+                    self.spotify_active = false;
+                    self.playing = false;
+                    self.toast(format!("Spotify: {e}"));
+                }
             }
         } else if sp_gone {
             self.spotify_rx = None;
+        }
+
+        // 6b) Spotify transport control results (pause/resume, next, seek)
+        let mut ctl_res: Option<Result<(), String>> = None;
+        let mut ctl_gone = false;
+        if let Some(rx) = &self.spotify_ctl_rx {
+            match rx.try_recv() {
+                Ok(r) => ctl_res = Some(r),
+                Err(mpsc::TryRecvError::Empty) => {}
+                Err(mpsc::TryRecvError::Disconnected) => ctl_gone = true,
+            }
+        }
+        if let Some(res) = ctl_res {
+            self.spotify_ctl_rx = None;
+            let op = self.spotify_ctl_pending.take();
+            if let Err(e) = res {
+                // A failed pause/resume puts `playing` back where it was.
+                if let Some(SpotifyCtl::PlayPause(paused)) = op {
+                    self.playing = paused;
+                }
+                self.toast(format!("Spotify: {e}"));
+            }
+        } else if ctl_gone {
+            self.spotify_ctl_rx = None;
+            self.spotify_ctl_pending = None;
         }
 
         // 7) SoundCloud like / follow writes: confirm with a toast, or roll the optimistic state back
@@ -1784,7 +1901,8 @@ impl PixelPlayer {
             return;
         }
         self.welcome.error = None;
-        match crate::accounts::start_connect(provider) {
+        let stale_session = self.accounts.link(provider).map(|l| l.session.clone());
+        match crate::accounts::start_connect(provider, stale_session) {
             Ok(rx) => self.welcome.connecting = Some((provider, rx)),
             Err(e) => self.report_connect_error(provider, e),
         }
@@ -1805,6 +1923,11 @@ impl PixelPlayer {
         self.accounts.disconnect(provider);
         if self.persistent {
             self.accounts.save();
+            // Forget the provider's web session too: the persistent WebView worker wipes its
+            // cookies in the shared profile, so a later sign-in starts logged out.
+            std::thread::spawn(move || {
+                let _ = crate::web_login::clear_provider_cookies(provider);
+            });
         }
         if self.welcome.error.as_ref().is_some_and(|(p, _)| *p == provider) {
             self.welcome.error = None;
@@ -1832,6 +1955,12 @@ impl PixelPlayer {
             self.cloud_play_seq += 1;
             self.cloud_play_rx = None;
             self.cloud_loading = false;
+        }
+        if provider == Provider::Spotify {
+            self.spotify_active = false;
+            self.spotify_rx = None;
+            self.spotify_ctl_rx = None;
+            self.spotify_ctl_pending = None;
         }
         if self.search_remote.provider == Some(provider) {
             self.reset_remote_search();
@@ -1944,6 +2073,9 @@ impl PixelPlayer {
         self.search_dirty = false;
         self.search_last_query.clear();
         self.spotify_rx = None;
+        self.spotify_active = false;
+        self.spotify_ctl_rx = None;
+        self.spotify_ctl_pending = None;
 
         self.lib = Library::default();
         self.covers.clear();
@@ -2108,7 +2240,7 @@ impl PixelPlayer {
                 songs: self.lib.songs.iter().filter(|s| !s.cloud).cloned().collect(),
             };
             if let Ok(s) = serde_json::to_string(&cache) {
-                let _ = std::fs::write(cache_path(), s);
+                write_atomic(&cache_path(), &s);
             }
         }
     }
@@ -2297,6 +2429,12 @@ impl PixelPlayer {
         }
         self.collage = collage;
         self.collage_key = sig;
+        self.home_anim_until = ctx.input(|i| i.time) + HOME_ANIM_SECS as f64;
+    }
+
+    /// True while the Home collage intro is still settling (drives the extra repaint budget).
+    pub fn home_animating(&self, now: f64) -> bool {
+        self.page == Page::Home && (now < self.home_anim_until || self.scanning)
     }
 
     // ───────────────────────── playback ─────────────────────────
@@ -2356,7 +2494,8 @@ impl PixelPlayer {
             return;
         }
         let current = order[idx];
-        // Local playback takes over from any cloud queue.
+        // Local playback takes over from any cloud queue / Spotify session.
+        self.spotify_active = false;
         self.cloud_queue = None;
         self.cloud_play_seq += 1;
         self.cloud_play_rx = None;
@@ -2407,6 +2546,7 @@ impl PixelPlayer {
 
     pub fn play_index(&mut self, _ctx: &Context, idx: usize) {
         let Some(song) = self.lib.songs.get(idx).cloned() else { return };
+        self.spotify_active = false;
         self.now = Some(idx);
         self.position = 0.0;
         self.duration = song.duration.max(0.0);
@@ -2443,6 +2583,14 @@ impl PixelPlayer {
     }
 
     pub fn toggle_play(&mut self, ctx: &Context) {
+        // Spotify owns the transport: pause / resume on the active Spotify device.
+        if self.spotify_active {
+            let was_playing = self.playing;
+            self.playing = !was_playing;
+            self.spotify_control(ctx, SpotifyCtl::PlayPause(was_playing));
+            self.save_session();
+            return;
+        }
         // Cloud queue active on a cloud track: pause / resume, or replay through the stream cache.
         if let Some(idx) = self.now {
             let is_cloud = self.lib.songs.get(idx).map(|s| s.cloud).unwrap_or(false);
@@ -2505,6 +2653,15 @@ impl PixelPlayer {
     }
 
     pub fn next_track(&mut self, ctx: &Context, auto: bool) {
+        // Spotify owns the transport: skip on the active device (repeat-one replays the track).
+        if self.spotify_active {
+            if auto && self.repeat == 2 {
+                self.seek_to(ctx, 0.0);
+            } else {
+                self.spotify_control(ctx, SpotifyCtl::Next);
+            }
+            return;
+        }
         // Cloud queue (SoundCloud): advance through downloaded tracks.
         if let Some(cq) = &mut self.cloud_queue {
             if cq.tracks.is_empty() {
@@ -2565,6 +2722,10 @@ impl PixelPlayer {
     }
 
     pub fn prev_track(&mut self, ctx: &Context) {
+        if self.spotify_active {
+            self.seek_to(ctx, 0.0);
+            return;
+        }
         if let Some(cq) = &mut self.cloud_queue {
             if cq.tracks.is_empty() || self.position > 3.0 {
                 self.seek_to(ctx, 0.0);
@@ -2590,7 +2751,16 @@ impl PixelPlayer {
         self.start_queue_pos(ctx);
     }
 
-    pub fn seek_to(&mut self, _ctx: &Context, secs: f64) {
+    pub fn seek_to(&mut self, ctx: &Context, secs: f64) {
+        if self.spotify_active {
+            // Remote duration is not tracked locally; only clamp when it is known.
+            let upper = if self.duration > 0.0 { self.duration } else { secs.max(0.0) };
+            let pos = secs.clamp(0.0, upper);
+            self.position = pos;
+            self.spotify_control(ctx, SpotifyCtl::Seek((pos * 1000.0).round() as u64));
+            self.save_session();
+            return;
+        }
         let pos = secs.clamp(0.0, self.duration.max(0.0));
         if let Some(e) = &self.audio {
             if e.seek(pos) {
@@ -3218,7 +3388,7 @@ impl PixelPlayer {
 
     fn handle_keys(&mut self, ctx: &Context) {
         let typing = ctx.wants_keyboard_input();
-        let (space, left, right, esc, up, down, ctrl_f) = ctx.input(|i| {
+        let (space, left, right, esc, up, down, ctrl_f, f6, f7, f8) = ctx.input(|i| {
             (
                 i.key_pressed(egui::Key::Space),
                 i.key_pressed(egui::Key::ArrowLeft),
@@ -3227,6 +3397,10 @@ impl PixelPlayer {
                 i.key_pressed(egui::Key::ArrowUp),
                 i.key_pressed(egui::Key::ArrowDown),
                 i.modifiers.command && i.key_pressed(egui::Key::F),
+                // Local fallback when the keyboard (or OS) delivers plain F6/F7/F8.
+                i.key_pressed(egui::Key::F6),
+                i.key_pressed(egui::Key::F7),
+                i.key_pressed(egui::Key::F8),
             )
         });
         let modal_open = self.settings_open
@@ -3293,7 +3467,13 @@ impl PixelPlayer {
         if typing || modal_open {
             return;
         }
-        if space {
+        if f6 {
+            self.seek_to(ctx, 0.0);
+        } else if f7 {
+            self.toggle_play(ctx);
+        } else if f8 {
+            self.next_track(ctx, false);
+        } else if space {
             self.toggle_play(ctx);
         } else if left {
             self.seek_delta(ctx, -5.0);
@@ -3313,6 +3493,29 @@ impl PixelPlayer {
         let now_time = ctx.input(|i| i.time);
         let dt = (now_time - self.frame_time).clamp(0.0, 0.1) as f32;
         self.frame_time = now_time;
+        // Global media keys (and Fn+F6/F7/F8 delivered as media keys) run even when a modal is
+        // open or the window is unfocused/minimised.
+        if let Some(rx) = &self.media_rx {
+            let mut cmds = Vec::new();
+            while let Ok(cmd) = rx.try_recv() {
+                cmds.push(cmd);
+            }
+            for cmd in cmds {
+                match cmd {
+                    crate::hotkeys::MediaCmd::RestartTrack => self.seek_to(ctx, 0.0),
+                    crate::hotkeys::MediaCmd::TogglePlay => self.toggle_play(ctx),
+                    crate::hotkeys::MediaCmd::NextTrack => self.next_track(ctx, false),
+                }
+            }
+        }
+        if self.page == Page::Home {
+            if !self.home_active {
+                self.home_active = true;
+                self.home_anim_until = now_time + HOME_ANIM_SECS as f64;
+            }
+        } else {
+            self.home_active = false;
+        }
         if self.playing {
             self.spin = (self.spin + dt * 0.8) % std::f32::consts::TAU;
             self.wave_phase = (self.wave_phase + dt * 2.0) % (std::f32::consts::TAU * 256.0);
