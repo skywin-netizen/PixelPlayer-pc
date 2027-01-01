@@ -15,9 +15,16 @@ impl PixelPlayer {
         let stage = Rect::from_min_max(pos2(rect.left() + left_w - 30.0, rect.top()), rect.max);
         let now = ui.input(|i| i.time);
         // Motion settles after a short intro (or artwork change), so an idle Home needs no repaints.
-        // While scanning, keep the live clock so the indicator dots keep pulsing.
+        // Advance a monotonic phase by the eased animation factor instead of scaling the clock:
+        // `now * anim` rewinds as `anim` falls, jerking the collage and dots backwards.
         let anim = ((self.home_anim_until - now) / crate::app::HOME_ANIM_SECS as f64).clamp(0.0, 1.0);
-        let t = if self.scanning { now as f32 } else { (now * anim) as f32 };
+        let dt = (now - self.home_phase_last).clamp(0.0, 0.05) as f32;
+        self.home_phase_last = now;
+        let ease_anim = (anim * anim * (3.0 - 2.0 * anim)) as f32;
+        self.home_phase += dt * ease_anim;
+        let t = self.home_phase;
+        // Scanning dots follow the live clock so they keep pulsing while the folder scan runs.
+        let scan_t = now as f32;
 
         // ── hero title ──
         let size = (rect.height() * 0.168).clamp(64.0, 110.0);
@@ -129,7 +136,7 @@ impl PixelPlayer {
             if self.scanning {
                 // scanning indicator dots
                 for i in 0..3 {
-                    let a = ((t * 2.2 - i as f32 * 0.45).sin() * 0.5 + 0.5).clamp(0.0, 1.0);
+                    let a = ((scan_t * 2.2 - i as f32 * 0.45).sin() * 0.5 + 0.5).clamp(0.0, 1.0);
                     ui.painter().circle_filled(pos2(hero.left() + 10.0 + i as f32 * 22.0, y + 30.0), 6.0, alpha(s.primary, 0.25 + 0.75 * a));
                 }
             } else {

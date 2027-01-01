@@ -2,7 +2,7 @@
 
 use crate::app::{MenuState, Page, PixelPlayer};
 use crate::icons::Icon;
-use crate::theme::{alpha, hsl, mix, WHITE};
+use crate::theme::{alpha, hsl, mix, BLACK, WHITE};
 use crate::widgets::*;
 use eframe::egui::{self, pos2, vec2, Align2, Color32, Rect, Sense, Ui};
 
@@ -14,6 +14,8 @@ impl PixelPlayer {
         let sat = self.sat.clamp(0.18, 1.0);
         let top_c = hsl(hue, sat * 0.72, 0.215);
         let bot_c = hsl(hue, sat * 0.58, 0.080);
+        // Translucent scrims derived from the backdrop instead of hard-coded black.
+        let shade = mix(bot_c, BLACK, 0.35);
         gradient_rect(ui.painter(), full, top_c, bot_c);
         let ink = mix(hsl(hue, sat * 0.35, 0.955), WHITE, 0.3);
         let dim = alpha(ink, 0.78);
@@ -31,7 +33,7 @@ impl PixelPlayer {
         let chip = Rect::from_min_size(pos2(pad, 22.0), vec2(360.0, 68.0));
         let chip_resp = ui.interact(chip, ui.id().with("lyr-chip"), Sense::click());
         let ct = hover_t(ui, &chip_resp);
-        ui.painter().rect_filled(chip, 34.0, Color32::from_rgba_unmultiplied(0, 0, 0, (66.0 + 30.0 * ct) as u8));
+        ui.painter().rect_filled(chip, 34.0, alpha(shade, 66.0 / 255.0 + (30.0 / 255.0) * ct));
         let cover_r = Rect::from_center_size(pos2(chip.left() + 34.0, chip.center().y), vec2(52.0, 52.0));
         if let Some(tex) = self.cover_tex(&song.cover) {
             crate::covers::paint_cover_id(ui.painter(), tex, cover_r, 26.0, WHITE);
@@ -65,7 +67,7 @@ impl PixelPlayer {
 
         if !has_doc {
             let c = area.center() - vec2(0.0, 10.0);
-            ui.painter().circle_filled(c - vec2(0.0, 46.0), 44.0, Color32::from_rgba_unmultiplied(0, 0, 0, 60));
+            ui.painter().circle_filled(c - vec2(0.0, 46.0), 44.0, alpha(shade, 60.0 / 255.0));
             crate::icons::draw(ui.painter(), Icon::Lyrics, Rect::from_center_size(c - vec2(0.0, 46.0), vec2(42.0, 42.0)), alpha(ink, 0.9));
             text(ui.painter(), c, Align2::CENTER_CENTER, "No lyrics for this track", font_semi(24.0), ink);
             text(
@@ -123,7 +125,7 @@ impl PixelPlayer {
             self.toggle_play(&ctx);
         }
         let prog = Rect::from_min_max(pos2(play_r.right() + 16.0, play_r.top()), pos2(full.right() - pad, play_r.bottom()));
-        ui.painter().rect_filled(prog, 36.0, Color32::from_rgba_unmultiplied(0, 0, 0, 82));
+        ui.painter().rect_filled(prog, 36.0, alpha(shade, 82.0 / 255.0));
         let wave_rect = Rect::from_min_max(pos2(prog.left() + 28.0, prog.center().y - 23.0), pos2(prog.right() - 28.0, prog.center().y + 23.0));
         let dur = self.duration.max(0.001);
         let cur = self.drag_pos.unwrap_or(self.position);
@@ -142,8 +144,9 @@ impl PixelPlayer {
 
         // ── row 2: back, Synced/Static toggle, more ──
         let back_r = Rect::from_center_size(pos2(pad + 24.0, row2_cy), vec2(48.0, 48.0));
-        let dark = Color32::from_rgba_unmultiplied(0, 0, 0, 78);
-        if icon_btn(ui, back_r, Icon::Back, dark, Color32::from_rgba_unmultiplied(0, 0, 0, 120), ink, 24.0, 0.5, "lyr-back").clicked() {
+        let dark = alpha(shade, 78.0 / 255.0);
+        let dark_hi = alpha(shade, 120.0 / 255.0);
+        if icon_btn(ui, back_r, Icon::Back, dark, dark_hi, ink, 24.0, 0.5, "lyr-back").clicked() {
             self.page = Page::NowPlaying;
         }
         let seg_w = 204.0;
@@ -168,7 +171,7 @@ impl PixelPlayer {
             self.settings.save();
         }
         let more_r = Rect::from_center_size(pos2(full.right() - pad - 24.0, row2_cy), vec2(48.0, 48.0));
-        if icon_btn(ui, more_r, Icon::More, dark, Color32::from_rgba_unmultiplied(0, 0, 0, 120), ink, 24.0, 0.58, "lyr-more").clicked() {
+        if icon_btn(ui, more_r, Icon::More, dark, dark_hi, ink, 24.0, 0.58, "lyr-more").clicked() {
             if let Some(idx) = self.now {
                 self.menu = Some(MenuState {
                     song: idx,

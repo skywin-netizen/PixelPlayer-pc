@@ -4,7 +4,7 @@
 use crate::accounts::{Provider, RemotePlaylist, RemoteTrack, RemoteUser};
 use crate::app::{LibTab, Page, PixelPlayer, SearchSection};
 use crate::icons::Icon;
-use crate::theme::{alpha, mix, WHITE};
+use crate::theme::{alpha, error_color, mix, WHITE};
 use crate::ui::library_page::ROW_H;
 use crate::widgets::*;
 use eframe::egui::{self, pos2, vec2, Align2, Color32, Rect, Sense, Ui};
@@ -76,8 +76,13 @@ impl PixelPlayer {
             28.0,
             eframe::egui::Stroke::new(if edit_resp.has_focus() { 1.6 } else { 1.0 }, if edit_resp.has_focus() { alpha(s.primary, 0.75) } else if focused_or_hover { alpha(s.text, 0.16) } else { alpha(s.text, 0.07) }),
         );
-        if !self.search_query.is_empty() {
-            let clear_r = Rect::from_center_size(pos2(field.right() - 12.0 - 18.0, field.center().y), vec2(36.0, 36.0));
+        let clear_r = if self.search_query.is_empty() {
+            None
+        } else {
+            Some(Rect::from_center_size(pos2(field.right() - 12.0 - 18.0, field.center().y), vec2(36.0, 36.0)))
+        };
+        let mut cleared = false;
+        if let Some(clear_r) = clear_r {
             if icon_btn(ui, clear_r, Icon::Close, alpha(s.text, 0.10), alpha(s.text, 0.20), s.text, 18.0, 0.46, "search-clear").clicked() {
                 self.search_query.clear();
                 self.search_last_query.clear();
@@ -85,12 +90,23 @@ impl PixelPlayer {
                 self.search_dirty = true;
                 self.search_focus = true;
                 self.search_section = SearchSection::Songs;
+                cleared = true;
             }
         }
-        // click anywhere on the pill focuses the edit
-        let pill_hit = ui.interact(Rect::from_min_max(field.min, pos2(field.left() + 48.0, field.bottom())), ui.id().with("search-pill-left"), Sense::click());
-        if pill_hit.clicked() {
-            edit_resp.request_focus();
+        // Clicking any empty part of the pill focuses the edit; the clear button is excluded.
+        if !cleared && !edit_resp.has_focus() {
+            let click_pos = ui.input(|i| {
+                if i.pointer.primary_clicked() {
+                    i.pointer.interact_pos().filter(|p| field.contains(*p))
+                } else {
+                    None
+                }
+            });
+            if let Some(pos) = click_pos {
+                if !clear_r.is_some_and(|r| r.contains(pos)) {
+                    edit_resp.request_focus();
+                }
+            }
         }
 
         let list = Rect::from_min_max(pos2(rect.left(), field.bottom() + 16.0), rect.max);
@@ -243,7 +259,7 @@ impl PixelPlayer {
         let mut content_top = list.top() + TILE_H + 14.0;
         if let Some(p) = cloud_provider {
             let status = if let Some(e) = &remote_error {
-                Some((format!("{}: {}", p.label(), e), Color32::from_rgb(255, 138, 128)))
+                Some((format!("{}: {}", p.label(), e), error_color(&s)))
             } else if remote_loading {
                 Some((format!("Searching {}…", p.label()), s.text_dim))
             } else {

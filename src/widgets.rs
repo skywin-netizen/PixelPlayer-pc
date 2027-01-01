@@ -94,10 +94,15 @@ pub fn gradient_rect(painter: &Painter, rect: Rect, top: Color32, bottom: Color3
 }
 
 pub fn soft_shadow(painter: &Painter, rect: Rect, rounding: f32, blur: f32, alpha: f32, offset_y: f32) {
+    // Fading a page multiplies each primitive's alpha; cubic attenuation keeps the dark
+    // shadow blotches from showing through translucent cards during tab transitions.
+    let page_alpha = painter.opacity().clamp(0.0, 1.0);
+    let shadow_alpha = if page_alpha < 0.99 { page_alpha * page_alpha * page_alpha } else { 1.0 };
+    let a = (alpha.clamp(0.0, 1.0) * shadow_alpha * 255.0) as u8;
     let shape = RectShape {
         rect: rect.translate(vec2(0.0, offset_y)),
         rounding: Rounding::same(rounding),
-        fill: Color32::from_rgba_unmultiplied(0, 0, 0, (alpha.clamp(0.0, 1.0) * 255.0) as u8),
+        fill: Color32::from_rgba_unmultiplied(0, 0, 0, a),
         stroke: Stroke::NONE,
         blur_width: blur,
         fill_texture_id: eframe::egui::TextureId::default(),

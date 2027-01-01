@@ -414,6 +414,9 @@ pub struct PixelPlayer {
     /// Home collage motion (bob / breathe / orbit) runs only until this time, then settles.
     pub home_anim_until: f64,
     home_active: bool,
+    /// Monotonic phase (seconds) driving Home collage motion; eases to a stop without rewinding.
+    pub home_phase: f32,
+    pub home_phase_last: f64,
 
     pub lyrics: Option<LyricsDoc>,
     pub lyrics_key: Option<String>,
@@ -691,6 +694,8 @@ impl PixelPlayer {
             collage_key: String::new(),
             home_anim_until: 0.0,
             home_active: false,
+            home_phase: 0.0,
+            home_phase_last: 0.0,
             lyrics: None,
             lyrics_key: None,
             lyrics_scroll: 0.0,
@@ -1244,7 +1249,7 @@ impl PixelPlayer {
         self.duration = track.duration_ms as f64 / 1000.0;
         self.drag_pos = None;
         self.cloud_loading = true;
-        self.update_scheme_for_current();
+        self.update_scheme_for_current(ctx);
         self.toast(format!("Loading “{}”…", track.title));
         let (tx, rx) = mpsc::channel();
         let ctx2 = ctx.clone();
@@ -2006,7 +2011,7 @@ impl PixelPlayer {
     /// "Reset to default": everything a fresh install has. Settings, favourites, library cache,
     /// saved session, account links and stream cache are dropped, playback stops and the welcome
     /// flow becomes due again. Callers show the welcome screen right after this returns.
-    pub fn reset_to_default(&mut self, _ctx: &Context) {
+    pub fn reset_to_default(&mut self, ctx: &Context) {
         self.stop_watch();
         self.scan_rx = None;
         self.scanning = false;
@@ -2095,6 +2100,7 @@ impl PixelPlayer {
         self.scheme_key = None;
         self.hue = 252.0;
         self.sat = 0.70;
+        crate::theme::apply_selection_style(ctx, &self.scheme);
 
         if self.persistent {
             for p in [cache_path(), session_state_path(), session_pos_path()] {
@@ -2276,7 +2282,7 @@ impl PixelPlayer {
                     self.thumbs.insert(key.clone(), Some(thumb));
                     let cur_cover = self.current_song().and_then(|s| s.cover.clone());
                     if cur_cover.as_deref() == Some(key.as_str()) && self.scheme_key.as_deref() != Some(key.as_str()) {
-                        self.apply_scheme_for(&key);
+                        self.apply_scheme_for(ctx, &key);
                     }
                 }
                 CoverMsg::Failed { key, kind } => match kind {
@@ -2293,6 +2299,7 @@ impl PixelPlayer {
                             self.scheme_key = None;
                             self.hue = 252.0;
                             self.sat = 0.70;
+                            crate::theme::apply_selection_style(ctx, &self.scheme);
                         }
                     }
                 },
@@ -2300,7 +2307,7 @@ impl PixelPlayer {
         }
     }
 
-    fn apply_scheme_for(&mut self, key: &str) {
+    fn apply_scheme_for(&mut self, ctx: &Context, key: &str) {
         if let Some(Some(thumb)) = self.thumbs.get(key) {
             let (hue, sat) = seed_from_thumb(thumb);
             let sat = sat.max(0.28);
@@ -2308,10 +2315,11 @@ impl PixelPlayer {
             self.hue = hue;
             self.sat = sat;
             self.scheme_key = Some(key.to_owned());
+            crate::theme::apply_selection_style(ctx, &self.scheme);
         }
     }
 
-    fn update_scheme_for_current(&mut self) {
+    fn update_scheme_for_current(&mut self, ctx: &Context) {
         let cover = self.current_song().and_then(|s| s.cover.clone());
         match cover {
             Some(key) => {
@@ -2319,12 +2327,15 @@ impl PixelPlayer {
                     return;
                 }
                 match self.thumbs.get(&key) {
-                    Some(Some(_)) => self.apply_scheme_for(&key),
+                    Some(Some(_)) => self.apply_scheme_for(ctx, &key),
                     Some(None) => {
-                        self.scheme = self.brand_scheme;
-                        self.scheme_key = None;
-                        self.hue = 252.0;
-                        self.sat = 0.70;
+                        if self.scheme_key.is_some() || self.hue != 252.0 || self.sat != 0.70 {
+                            self.scheme = self.brand_scheme;
+                            self.scheme_key = None;
+                            self.hue = 252.0;
+                            self.sat = 0.70;
+                            crate::theme::apply_selection_style(ctx, &self.scheme);
+                        }
                     }
                     None => {
                         if self.pending_thumb.insert(key.clone()) {
@@ -2334,10 +2345,13 @@ impl PixelPlayer {
                 }
             }
             None => {
-                self.scheme = self.brand_scheme;
-                self.scheme_key = None;
-                self.hue = 252.0;
-                self.sat = 0.70;
+                if self.scheme_key.is_some() || self.hue != 252.0 || self.sat != 0.70 {
+                    self.scheme = self.brand_scheme;
+                    self.scheme_key = None;
+                    self.hue = 252.0;
+                    self.sat = 0.70;
+                    crate::theme::apply_selection_style(ctx, &self.scheme);
+                }
             }
         }
     }
@@ -2544,7 +2558,7 @@ impl PixelPlayer {
         self.play_index(ctx, idx);
     }
 
-    pub fn play_index(&mut self, _ctx: &Context, idx: usize) {
+    pub fn play_index(&mut self, ctx: &Context, idx: usize) {
         let Some(song) = self.lib.songs.get(idx).cloned() else { return };
         self.spotify_active = false;
         self.now = Some(idx);
@@ -2578,7 +2592,7 @@ impl PixelPlayer {
                 self.toast("No audio output device");
             }
         }
-        self.update_scheme_for_current();
+        self.update_scheme_for_current(ctx);
         self.save_session();
     }
 
@@ -3364,7 +3378,7 @@ impl PixelPlayer {
         });
         self.need_cache_save = true;
         self.editor = None;
-        self.update_scheme_for_current();
+        self.update_scheme_for_current(ctx);
         // A tag rewrite can shift the audio data inside the file; restart the decoder for the
         // edited track if it is the one currently playing, keeping the playback position.
         let edited_is_current = self
@@ -3535,7 +3549,7 @@ impl PixelPlayer {
         self.poll_audio(ctx);
         self.poll_connect(ctx);
         self.poll_cloud(ctx);
-        self.update_scheme_for_current();
+        self.update_scheme_for_current(ctx);
         self.handle_keys(ctx);
         self.update_collage(ctx);
         if self.need_cache_save {

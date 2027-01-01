@@ -259,17 +259,14 @@ pub fn draw(app: &mut PixelPlayer, ui: &mut Ui, rect: Rect) {
             Icon::Library => Icon::LibraryFilled,
             other => other,
         };
-        // Filled when the tab is active OR another tab is being hovered (the pill is stretching).
-        let want_filled = is_active || is_hover_other;
+        // While hovering another tab only the hovered icon fills; otherwise the active tab stays filled.
+        let want_filled = if hover_other.is_some() { is_hover_other } else { is_active };
         let fill_t = ui.ctx().animate_bool_with_time(
             resps[i].id.with("nav-icon-fill"),
             want_filled,
             0.16,
         );
-        // Cutout matches the colour of the animated pill directly under the icon.
-        let pill_a = (shape_color.a() as f32 / 255.0).clamp(0.0, 1.0);
-        let bg_under_icon = mix(s.card, shape_color, if is_active || is_hover_other { pill_a } else { 0.0 });
-        // Scale-pop without translucent double cutout: switch glyph at the midpoint.
+        // Scale-pop with a single glyph: switch filled/outline at the midpoint.
         let scale = if fill_t < 0.5 {
             1.0 - 0.12 * fill_t
         } else {
@@ -277,7 +274,7 @@ pub fn draw(app: &mut PixelPlayer, ui: &mut Ui, rect: Rect) {
         };
         let morph_rect = Rect::from_center_size(irect.center(), vec2(icon_side * scale, icon_side * scale));
         let draw_icon = if fill_t >= 0.5 { filled_icon } else { *icon };
-        crate::icons::draw_nav(&painter, draw_icon, morph_rect, fg, bg_under_icon);
+        crate::icons::draw_nav(&painter, draw_icon, morph_rect, fg);
         painter.galley(pos2(sx + icon_side + 9.0, r.center().y - g.size().y / 2.0), g, Color32::PLACEHOLDER);
         if resps[i].hovered() {
             ui.ctx().set_cursor_icon(eframe::egui::CursorIcon::PointingHand);

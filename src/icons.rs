@@ -137,8 +137,8 @@ fn arc_round(p: &Painter, r: Rect, cx: f32, cy: f32, rad: f32, a0: f32, a1: f32,
 }
 
 // ── Material Symbols Rounded SVGs: exact path rendering ─────────────────────────────────────────
-// The nine icons below are drawn from their source SVG path data (viewBox 0 0 24 24) into a
-// coverage texture sized to the exact on-screen pixel box (no downscale blur), then painted tinted.
+// The icons below are drawn from their source SVG path data (viewBox 0 0 24 24) into a
+// coverage texture bucketed to the on-screen pixel size, then painted tinted.
 // Fill uses even-odd scanline coverage (holes stay transparent, so the pill shows through);
 // strokes use a distance field (round caps and joins).
 
@@ -548,6 +548,75 @@ fn build_icon_coverage(icon: Icon, res: usize) -> Vec<f32> {
             stroke_path(&mut cov, &["M18.92 13.98A7.2 7.2 0 1 1 17.35 7.18"], 2.55, res);
             stroke_path(&mut cov, &["M17.85 3.25V7.65H13.45"], 2.55, res);
         }
+        Icon::Volume => {
+            // Flared horn silhouette + back block + three round-capped arcs, rasterised through
+            // the even-odd scanline pipeline so the concave shoulders stay cut out.
+            let k = 1.1236f32;
+            let ox = 0.055f32;
+            let u = |x: f32, y: f32| -> (f32, f32) { (12.0 + (x + ox) * k * 24.0, 12.0 + y * k * 24.0) };
+            let mut horn: Vec<(f32, f32)> = Vec::with_capacity(64);
+            horn.push(u(-0.335, -0.172));
+            for (x, y) in cubic((-0.335, -0.172), (-0.24, -0.172), (-0.185, -0.19), (-0.135, -0.255), 8) {
+                horn.push(u(x, y));
+            }
+            for (x, y) in cubic((-0.135, -0.255), (-0.105, -0.30), (-0.085, -0.345), (-0.065, -0.38), 8) {
+                horn.push(u(x, y));
+            }
+            for i in 0..=8 {
+                let a = (-90.0 + 90.0 * i as f32 / 8.0).to_radians();
+                horn.push(u(-0.065 + 0.085 * a.cos(), -0.295 + 0.085 * a.sin()));
+            }
+            horn.push(u(0.020, 0.295));
+            for i in 0..=8 {
+                let a = (90.0 * i as f32 / 8.0).to_radians();
+                horn.push(u(-0.065 + 0.085 * a.cos(), 0.295 + 0.085 * a.sin()));
+            }
+            for (x, y) in cubic((-0.065, 0.38), (-0.085, 0.345), (-0.105, 0.30), (-0.135, 0.255), 8) {
+                horn.push(u(x, y));
+            }
+            for (x, y) in cubic((-0.135, 0.255), (-0.185, 0.19), (-0.24, 0.172), (-0.335, 0.172), 8) {
+                horn.push(u(x, y));
+            }
+            let mut horn_d = format!("M{:.3} {:.3}", horn[0].0, horn[0].1);
+            for p in &horn[1..] {
+                horn_d.push_str(&format!("L{:.3} {:.3}", p.0, p.1));
+            }
+            horn_d.push('Z');
+            fill_paths(&mut cov, &[horn_d.as_str()], 1.0, res);
+
+            // back block with rounded corners
+            let (bx0, by0) = u(-0.50, -0.17);
+            let (bx1, by1) = u(-0.285, 0.17);
+            let br = 0.062 * 24.0;
+            let block = format!(
+                "M{:.3} {:.3}L{:.3} {:.3}Q{:.3} {:.3} {:.3} {:.3}L{:.3} {:.3}Q{:.3} {:.3} {:.3} {:.3}L{:.3} {:.3}Q{:.3} {:.3} {:.3} {:.3}L{:.3} {:.3}Q{:.3} {:.3} {:.3} {:.3}Z",
+                bx0 + br, by0, bx1 - br, by0, bx1, by0, bx1, by0 + br,
+                bx1, by1 - br, bx1, by1, bx1 - br, by1,
+                bx0 + br, by1, bx0, by1, bx0, by1 - br,
+                bx0, by0 + br, bx0, by0, bx0 + br, by0
+            );
+            fill_paths(&mut cov, &[block.as_str()], 1.0, res);
+
+            // seam between block and shoulder
+            let (sx0, sy0) = u(-0.335, -0.172);
+            let (sx1, sy1) = u(-0.28, 0.172);
+            let seam = format!("M{:.3} {:.3}L{:.3} {:.3}L{:.3} {:.3}L{:.3} {:.3}Z", sx0, sy0, sx1, sy0, sx1, sy1, sx0, sy1);
+            fill_paths(&mut cov, &[seam.as_str()], 1.0, res);
+
+            // three round-capped arcs centred at the horn mouth
+            let acx = 12.0 + (0.025 + ox) * k * 24.0;
+            let mut arcs = String::new();
+            for (r_u, half) in [(0.185f32, 58.0f32), (0.275, 50.0), (0.365, 44.0)] {
+                let rad = r_u * k * 24.0;
+                let h = half.to_radians();
+                let x1 = acx + rad * (-h).cos();
+                let y1 = 12.0 + rad * (-h).sin();
+                let x2 = acx + rad * h.cos();
+                let y2 = 12.0 + rad * h.sin();
+                arcs.push_str(&format!("M{:.3} {:.3}A{:.3} {:.3} 0 0 1 {:.3} {:.3}", x1, y1, rad, rad, x2, y2));
+            }
+            stroke_path(&mut cov, &[arcs.as_str()], 0.105 * 24.0, res);
+        }
         _ => {}
     }
     cov
@@ -577,11 +646,13 @@ fn svg_icon_texture(ctx: &eframe::egui::Context, icon: Icon, px: usize) -> efram
 }
 
 /// Renders a Material Symbols Rounded icon from its exact SVG geometry, tinted `color`.
-/// The texture is rasterised at the icon's real on-screen pixel size, so edges stay crisp at any
-/// DPI and scale-pop animation; holes stay transparent, so the pill shows through.
-pub fn draw_nav(p: &Painter, icon: Icon, rect: Rect, color: Color32, _cutout: Color32) {
+/// Textures are rasterised at fixed pixel buckets so scale-pop animation and DPI changes reuse a
+/// small set of GPU textures; `TextureOptions::LINEAR` smooths the in-between sizes, and holes
+/// stay transparent so the pill shows through.
+pub fn draw_nav(p: &Painter, icon: Icon, rect: Rect, color: Color32) {
     let ppp = p.ctx().pixels_per_point();
-    let px = ((rect.width() * ppp).ceil() as usize).clamp(8, 256);
+    let raw = (rect.width() * ppp).ceil() as usize;
+    let px = if raw <= 64 { 64 } else if raw <= 128 { 128 } else { 256 };
     let tex = svg_icon_texture(p.ctx(), icon, px);
     let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
     p.image(tex.id(), rect, uv, color);
@@ -651,10 +722,10 @@ pub fn draw(p: &Painter, icon: Icon, rect: Rect, color: Color32) {
             poly(p, r, &pts, true, w, color);
         }
         Icon::Search | Icon::Home | Icon::Library | Icon::SearchFilled | Icon::HomeFilled | Icon::LibraryFilled => {
-            draw_nav(p, icon, r, color, Color32::TRANSPARENT);
+            draw_nav(p, icon, r, color);
         }
         Icon::Gear => {
-            draw_nav(p, icon, r, color, Color32::TRANSPARENT);
+            draw_nav(p, icon, r, color);
         }
         Icon::More => {
             for x in [-0.25f32, 0.0, 0.25] {
@@ -671,7 +742,7 @@ pub fn draw(p: &Painter, icon: Icon, rect: Rect, color: Color32) {
             poly(p, r, &[(-0.06, -0.22), (-0.29, 0.0), (-0.06, 0.22)], false, 0.10, color);
         }
         Icon::Lyrics => {
-            draw_nav(p, icon, r, color, Color32::TRANSPARENT);
+            draw_nav(p, icon, r, color);
         }
         Icon::Folder => {
             poly(
@@ -692,58 +763,10 @@ pub fn draw(p: &Painter, icon: Icon, rect: Rect, color: Color32) {
             );
         }
         Icon::Rescan => {
-            draw_nav(p, icon, r, color, Color32::TRANSPARENT);
+            draw_nav(p, icon, r, color);
         }
         Icon::Volume => {
-            // Soft flared horn + three round-capped arcs (reference glyph).
-            // Natural units: ink spans x -0.5..0.39, y -0.38..0.38; remapped so the ink box is centred and 1.0 wide.
-            let k = 1.1236f32;
-            let ox = 0.055f32;
-            let q = |x: f32, y: f32| pt(r, (x + ox) * k, y * k);
-            let qx = |x: f32| pt(r, (x + ox) * k, 0.0).x;
-            let qy = |y: f32| pt(r, 0.0, y * k).y;
-            // back block
-            p.rect_filled(
-                Rect::from_min_max(q(-0.50, -0.17), q(-0.285, 0.17)),
-                s * 0.062,
-                color,
-            );
-            // horn silhouette (clockwise from the top shoulder)
-            let mut outline: Vec<Pos2> = Vec::with_capacity(64);
-            for (x, y) in cubic((-0.335, -0.172), (-0.24, -0.172), (-0.185, -0.19), (-0.135, -0.255), 8) {
-                outline.push(q(x, y));
-            }
-            for (x, y) in cubic((-0.135, -0.255), (-0.105, -0.30), (-0.085, -0.345), (-0.065, -0.38), 8) {
-                outline.push(q(x, y));
-            }
-            for i in 0..=8 {
-                let a = (-90.0 + 90.0 * i as f32 / 8.0).to_radians();
-                outline.push(q(-0.065 + 0.085 * a.cos(), -0.295 + 0.085 * a.sin()));
-            }
-            outline.push(q(0.020, 0.295));
-            for i in 0..=8 {
-                let a = (90.0 * i as f32 / 8.0).to_radians();
-                outline.push(q(-0.065 + 0.085 * a.cos(), 0.295 + 0.085 * a.sin()));
-            }
-            for (x, y) in cubic((-0.065, 0.38), (-0.085, 0.345), (-0.105, 0.30), (-0.135, 0.255), 8) {
-                outline.push(q(x, y));
-            }
-            for (x, y) in cubic((-0.135, 0.255), (-0.185, 0.19), (-0.24, 0.172), (-0.335, 0.172), 8) {
-                outline.push(q(x, y));
-            }
-            p.add(Shape::convex_polygon(outline, color, Stroke::NONE));
-            // seam between block and shoulder
-            p.rect_filled(
-                Rect::from_min_max(pos2(qx(-0.335), qy(-0.172)), pos2(qx(-0.28), qy(0.172))),
-                0.0,
-                color,
-            );
-            // three arcs centred at the horn mouth
-            let acx = (0.025 + ox) * k;
-            let aw = 0.105f32;
-            for (r_u, half) in [(0.185f32, 58.0f32), (0.275, 50.0), (0.365, 44.0)] {
-                arc_round(p, r, acx, 0.0, r_u * k, -half, half, aw, color);
-            }
+            draw_nav(p, icon, r, color);
         }
         Icon::Speed => {
             // speedometer: dome arc, needle up-right, hub dot
@@ -815,5 +838,16 @@ mod tests {
         assert!(sat(10.4, 10.4) < 0.05, "lens interior is empty");
         assert!(sat(10.4, 4.3) > 0.8, "lens ring is stroked");
         assert!(sat(18.5, 18.5) > 0.8, "handle is stroked");
+    }
+
+    #[test]
+    fn svg_volume_keeps_the_concave_shoulder_open() {
+        let cov = build_icon_coverage(Icon::Volume, 128);
+        let at = |x: f32, y: f32| cov[(y * 128.0 / 24.0) as usize * 128 + (x * 128.0 / 24.0) as usize];
+        // The notch above the shoulder is outside the horn but inside its convex hull.
+        assert!(at(8.63, 5.26) < 0.05, "concave shoulder notch stays empty");
+        assert!(at(10.79, 12.0) > 0.9, "horn body is filled");
+        assert!(at(3.0, 12.0) > 0.9, "back block is filled");
+        assert!(at(21.57, 12.0) > 0.8, "middle sound arc is stroked");
     }
 }

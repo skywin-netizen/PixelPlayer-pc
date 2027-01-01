@@ -104,8 +104,8 @@ pub fn draw(app: &mut PixelPlayer, ctx: &Context) {
                 Page::Home | Page::Search | Page::Library => {
                     topbar::draw(app, ui, topbar);
                     if trans {
-                        // Outgoing interior slides down and fades out in ~0.222 s (1.5× faster);
-                        // incoming rises from below, starts appearing 0.1 s later and fades in
+                        // Outgoing interior slides down and fades out in ~0.167 s (2× faster);
+                        // incoming rises from below, starts appearing 0.16 s later and fades in
                         // over ~0.333 s. The slide itself still runs 0.5 s.
                         let out_alpha = from_alpha * (1.0 - out_fade_t);
                         let out_dy = from_dy + (scene::CONTENT_SLIDE - from_dy) * content_t;

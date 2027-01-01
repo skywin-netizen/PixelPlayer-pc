@@ -108,6 +108,25 @@ impl Scheme {
     }
 }
 
+/// Soft error ink that stays legible over the current scheme's backgrounds:
+/// close to #FF8A80 on dark backgrounds, darker red on light ones.
+pub fn error_color(s: &Scheme) -> Color32 {
+    let luma = (0.2126 * s.bg.r() as f32 + 0.7152 * s.bg.g() as f32 + 0.0722 * s.bg.b() as f32) / 255.0;
+    if luma > 0.45 {
+        mix(Color32::from_rgb(183, 28, 28), s.text, 0.12)
+    } else {
+        mix(Color32::from_rgb(255, 138, 128), s.text, 0.12)
+    }
+}
+
+/// Keep stock widget selection highlights in step with the dynamic scheme.
+pub fn apply_selection_style(ctx: &egui::Context, s: &Scheme) {
+    let mut style = (*ctx.style()).clone();
+    style.visuals.selection.bg_fill = alpha(s.primary, 0.35);
+    style.visuals.selection.stroke.color = s.primary;
+    ctx.set_style(style);
+}
+
 // ───────────────────────────── typography ─────────────────────────────
 
 pub const FAM_SEMI: &str = "pp-semibold";
@@ -209,7 +228,9 @@ pub fn install_style(ctx: &egui::Context) {
     style.spacing.scroll.floating = true;
     style.spacing.scroll.bar_width = 6.0;
     style.spacing.scroll.floating_allocated_width = 10.0;
-    style.visuals.selection.bg_fill = Color32::from_rgb(90, 90, 120);
+    let brand = Scheme::brand();
+    style.visuals.selection.bg_fill = alpha(brand.primary, 0.35);
+    style.visuals.selection.stroke.color = brand.primary;
     style.visuals.widgets.inactive.bg_fill = Color32::TRANSPARENT;
     style.visuals.widgets.hovered.bg_fill = Color32::TRANSPARENT;
     style.visuals.widgets.active.bg_fill = Color32::TRANSPARENT;

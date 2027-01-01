@@ -2,7 +2,7 @@
 
 use crate::app::PixelPlayer;
 use crate::icons::Icon;
-use crate::theme::{alpha, mix, WHITE};
+use crate::theme::{alpha, error_color, mix, WHITE};
 use crate::widgets::*;
 use eframe::egui::{self, pos2, vec2, Align2, Color32, Context, Id, Rect, Sense, Stroke};
 
@@ -825,7 +825,7 @@ fn draw_editor(app: &mut PixelPlayer, ctx: &Context) {
             let save_r = Rect::from_min_size(pos2(r - 116.0, fy), vec2(116.0, 42.0));
             let cancel_r = Rect::from_min_size(pos2(save_r.left() - 10.0 - 104.0, fy), vec2(104.0, 42.0));
             if let Some(err) = &ed.error {
-                fitted(ui, ui.painter(), pos2(x, fy + 21.0), Align2::LEFT_CENTER, (cancel_r.left() - 12.0 - x).max(20.0), err, font_regular(13.0), Color32::from_rgb(255, 138, 128));
+                fitted(ui, ui.painter(), pos2(x, fy + 21.0), Align2::LEFT_CENTER, (cancel_r.left() - 12.0 - x).max(20.0), err, font_regular(13.0), error_color(&s));
             } else {
                 let hint_txt = "Written into the audio file · Enter saves";
                 fitted(ui, ui.painter(), pos2(x, fy + 21.0), Align2::LEFT_CENTER, (cancel_r.left() - 12.0 - x).max(20.0), hint_txt, font_regular(12.5), alpha(s.text_dim, 0.75));
@@ -1015,7 +1015,7 @@ fn draw_playlist_dialog(app: &mut PixelPlayer, ctx: &Context) {
             let ok_r = Rect::from_min_size(pos2(r - primary_w, fy), vec2(primary_w, 42.0));
             let cancel_r = Rect::from_min_size(pos2(ok_r.left() - 10.0 - 104.0, fy), vec2(104.0, 42.0));
             if let Some(err) = &dlg.error {
-                fitted(ui, ui.painter(), pos2(x, fy + 21.0), Align2::LEFT_CENTER, (cancel_r.left() - 12.0 - x).max(20.0), err, font_regular(13.0), Color32::from_rgb(255, 138, 128));
+                fitted(ui, ui.painter(), pos2(x, fy + 21.0), Align2::LEFT_CENTER, (cancel_r.left() - 12.0 - x).max(20.0), err, font_regular(13.0), error_color(&s));
             } else {
                 let hint = if is_new { "Sent to SoundCloud · Enter creates" } else { "Adds songs after the existing tracks" };
                 fitted(ui, ui.painter(), pos2(x, fy + 21.0), Align2::LEFT_CENTER, (cancel_r.left() - 12.0 - x).max(20.0), hint, font_regular(12.5), alpha(s.text_dim, 0.75));
@@ -1126,9 +1126,15 @@ fn draw_toast(app: &mut PixelPlayer, ctx: &Context) {
     let max_outer = (ctx.screen_rect().width() - 48.0).min(640.0).max(120.0);
     let max_inner = (max_outer - pad_x * 2.0).max(60.0);
     let galley = ctx.fonts(|f| f.layout(msg.clone(), font.clone(), s.text, max_inner));
+    // Sit above the mini-player when it is visible, otherwise near the bottom edge.
+    let offset_y = if app.mini_reserve > 0.0 {
+        -(app.mini_reserve + 8.0)
+    } else {
+        -28.0
+    };
     egui::Area::new(Id::new("pp-toast"))
         .order(egui::Order::Tooltip)
-        .anchor(Align2::CENTER_BOTTOM, [0.0, -124.0])
+        .anchor(Align2::CENTER_BOTTOM, [0.0, offset_y])
         .show(ctx, |ui| {
             egui::Frame::none()
                 .fill(s.card_hi2)

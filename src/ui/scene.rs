@@ -16,10 +16,11 @@ pub const CONTENT_SECS: f32 = 0.5;
 /// the travel finishes — the eye reads a clean cross-fade instead of two half-transparent pages.
 pub const FADE_FACTOR: f32 = 1.5;
 pub const FADE_SECS: f32 = CONTENT_SECS / FADE_FACTOR;
-/// Outgoing content fades 1.5× faster than the base fade (0.222 s), clearing the stage first.
-pub const OUT_FADE_SECS: f32 = FADE_SECS / 1.5;
-/// Incoming content starts appearing 0.1 s after the switch begins.
-pub const IN_FADE_DELAY: f32 = 0.1;
+/// Outgoing content fades 2× faster than the base fade (0.167 s), clearing the stage first.
+pub const OUT_FADE_SECS: f32 = FADE_SECS / 2.0;
+/// Incoming content starts appearing 0.16 s after the switch begins, once the outgoing page is
+/// effectively gone; the 0.333 s fade still completes within the 0.5 s content slide.
+pub const IN_FADE_DELAY: f32 = 0.16;
 /// How far (points) content travels while fading in / out.
 pub const CONTENT_SLIDE: f32 = 28.0;
 
@@ -312,17 +313,20 @@ mod tests {
         assert!((ease_bg(0.5) - 0.5).abs() < 1e-6);
         assert_eq!(ease_content(1.0), 1.0);
         assert!(ease_content(0.25) > 0.5, "content eases out quickly");
-        // Outgoing opacity fades 1.5× faster than the base fade: done at ~0.222 s.
+        // Outgoing opacity fades 2× faster than the base fade: done at ~0.167 s.
         assert_eq!(sc.out_fade_progress(20.0), 0.0);
         assert!((sc.out_fade_progress(20.0 + OUT_FADE_SECS as f64) - 1.0).abs() < 1e-5);
         assert!((FADE_SECS - CONTENT_SECS / 1.5).abs() < 1e-6);
-        assert!((OUT_FADE_SECS - FADE_SECS / 1.5).abs() < 1e-6);
-        // Incoming opacity stays at zero for the first 0.1 s, then fades over 0.333 s.
+        assert!((OUT_FADE_SECS - FADE_SECS / 2.0).abs() < 1e-6);
+        // Incoming opacity stays at zero until 0.16 s, then fades over 0.333 s.
         assert_eq!(sc.in_fade_progress(20.0), 0.0);
         assert_eq!(sc.in_fade_progress(20.0 + IN_FADE_DELAY as f64), 0.0);
         assert!((sc.in_fade_progress(20.0 + IN_FADE_DELAY as f64 + FADE_SECS as f64) - 1.0).abs() < 1e-5);
-        assert!((ease_content(sc.in_fade_progress(20.2)) - 0.657).abs() < 0.01);
+        assert!(IN_FADE_DELAY + FADE_SECS <= CONTENT_SECS, "incoming fade fits the slide");
+        assert!((ease_content(sc.in_fade_progress(20.2)) - 0.319).abs() < 0.01);
         assert!(ease_content(sc.content_progress(20.2)) < 0.9);
+        // By the time the incoming page appears, the outgoing one has almost vanished.
+        assert!(ease_content(sc.out_fade_progress(20.0 + IN_FADE_DELAY as f64)) > 0.995);
         // Incoming is still invisible at 0.05 s while the outgoing tab is already fading.
         assert!(sc.out_fade_progress(20.05) > 0.0);
         assert_eq!(sc.in_fade_progress(20.05), 0.0);

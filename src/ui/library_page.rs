@@ -2,7 +2,7 @@
 
 use crate::app::{LibTab, MenuState, PixelPlayer, SavesTab};
 use crate::icons::Icon;
-use crate::theme::{alpha, mix};
+use crate::theme::{alpha, error_color, mix};
 use crate::ui::cover_or_placeholder;
 use crate::widgets::*;
 use eframe::egui::{self, pos2, vec2, Align2, Color32, Rect, Sense, Ui};
@@ -285,7 +285,7 @@ impl PixelPlayer {
             left_w.max(120.0),
             &head_label,
             font_regular(14.5),
-            if error.is_some() && loaded { Color32::from_rgb(255, 138, 128) } else { s.text_dim },
+            if error.is_some() && loaded { error_color(&s) } else { s.text_dim },
         );
 
         let list = Rect::from_min_max(pos2(inner.left(), inner.top() + 46.0 + 10.0), inner.max);
