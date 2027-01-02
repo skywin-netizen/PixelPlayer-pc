@@ -176,7 +176,7 @@ mod imp {
 
     fn session_handle() -> Result<Handle, String> {
         let stored = *SESSION.get_or_init(|| {
-            let agent = wide("PixelPlayer/0.1.9");
+            let agent = wide("PixelPlayer/0.2.0");
             let session = unsafe {
                 WinHttpOpen(
                     agent.as_ptr(),

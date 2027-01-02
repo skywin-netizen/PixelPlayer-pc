@@ -225,6 +225,11 @@ mod headless_tests {
         app.settings.music_folder = Some("C:/music".into());
         app.settings.eq_enabled = true;
         app.settings.eq_preset = 3;
+        app.settings.eq_user.push(crate::eq::UserPreset {
+            name: "My preset".into(),
+            preamp_db: 1.5,
+            gains_db: [1.0; crate::eq::BAND_COUNT],
+        });
         app.settings.favorites.push("x".into());
         app.settings.onboarding_done = true;
         app.favorites.insert("x".into());
@@ -250,6 +255,9 @@ mod headless_tests {
         assert!(app.synced);
         assert!(app.settings.music_folder.is_none());
         assert!(!app.settings.eq_enabled);
+        assert_eq!(app.settings.eq_preset, 0);
+        assert_eq!(app.settings.eq_user.len(), 1, "custom EQ presets survive reset");
+        assert_eq!(app.settings.eq_user[0].name, "My preset");
         assert!(app.settings.favorites.is_empty());
         assert!(app.favorites.is_empty());
         assert!(!app.shuffle && app.repeat == 0);
@@ -257,6 +265,25 @@ mod headless_tests {
         assert!(app.now.is_none() && !app.playing && app.queue.is_empty());
         assert!(!app.settings_open && !app.eq_open);
         assert_eq!(app.page, Page::Home);
+    }
+
+    #[test]
+    fn linked_account_skips_the_welcome_screen() {
+        use crate::accounts::{Link, Provider};
+        let ctx = Context::default();
+        let mut app = PixelPlayer::headless(&ctx);
+        assert!(app.welcome_due(), "fresh state still needs the welcome flow");
+        app.accounts.spotify = Some(Link { session: "session".into(), ..Default::default() });
+        app.skip_welcome_when_account_linked();
+        assert!(!app.welcome_due(), "a linked account counts as the welcome choice");
+        assert!(app.settings.onboarding_done);
+
+        let mut app = PixelPlayer::headless(&ctx);
+        assert!(app.welcome_due());
+        app.accounts.soundcloud = Some(Link { session: "session".into(), ..Default::default() });
+        app.skip_welcome_when_account_linked();
+        assert!(!app.welcome_due());
+        let _ = Provider::Spotify;
     }
 
     #[test]

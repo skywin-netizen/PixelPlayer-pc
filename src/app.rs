@@ -767,7 +767,26 @@ impl PixelPlayer {
                 }
             }
         }
+        // Linked accounts already made the welcome flow's choice: skip the first-run screen.
+        app.skip_welcome_when_account_linked();
         app
+    }
+
+    /// A signed-in provider means the user already completed the welcome choice, so the
+    /// first-run overlay is skipped automatically on every later start.
+    pub fn skip_welcome_when_account_linked(&mut self) {
+        if !self.welcome_due() {
+            return;
+        }
+        if [Provider::Spotify, Provider::SoundCloud]
+            .iter()
+            .any(|&p| self.accounts.is_connected(p))
+        {
+            self.settings.onboarding_done = true;
+            if self.persistent {
+                self.settings.save();
+            }
+        }
     }
 
     // ───────────────────────── scanning ─────────────────────────
@@ -2008,9 +2027,10 @@ impl PixelPlayer {
         }
     }
 
-    /// "Reset to default": everything a fresh install has. Settings, favourites, library cache,
-    /// saved session, account links and stream cache are dropped, playback stops and the welcome
-    /// flow becomes due again. Callers show the welcome screen right after this returns.
+    /// "Reset to default": everything a fresh install has, except the user's saved equalizer
+    /// presets (`eq_user`), which are kept. Settings, favourites, library cache, saved session,
+    /// account links and stream cache are dropped, playback stops and the welcome flow becomes
+    /// due again. Callers show the welcome screen right after this returns.
     pub fn reset_to_default(&mut self, ctx: &Context) {
         self.stop_watch();
         self.scan_rx = None;
@@ -2039,7 +2059,11 @@ impl PixelPlayer {
         self.speed = 1.0;
         self.volume = 0.8;
 
+        // Keep the user's saved equalizer presets across a reset so the first-run screen can be
+        // shown again without losing them; the active EQ state itself returns to defaults.
+        let eq_user = std::mem::take(&mut self.settings.eq_user);
         self.settings = Settings::default();
+        self.settings.eq_user = eq_user;
         self.favorites.clear();
         self.shuffle = false;
         self.repeat = 0;

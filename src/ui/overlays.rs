@@ -291,9 +291,7 @@ fn draw_settings(app: &mut PixelPlayer, ctx: &Context) {
                 format!("{} tracks · {} albums · {} artists", app.lib.songs.len(), app.lib.albums.len(), app.lib.artists.len())
             };
             text(ui.painter(), pos2(x, y), Align2::LEFT_TOP, &stats, font_regular(13.5), s.text_dim);
-            y += 24.0;
-            ui.painter().line_segment([pos2(x, y), pos2(r, y)], Stroke::new(1.0, alpha(s.text, 0.08)));
-            y += 11.0;
+            y += 34.0;
 
             // ── accounts: one tonal row per provider with Connect / Disconnect ──
             text(ui.painter(), pos2(x, y), Align2::LEFT_TOP, "ACCOUNTS", font_semi(12.0), alpha(s.primary, 0.95));
@@ -302,7 +300,6 @@ fn draw_settings(app: &mut PixelPlayer, ctx: &Context) {
                 let tint = crate::ui::welcome::provider_color(provider);
                 let row = Rect::from_min_size(pos2(x, y), vec2(w, 36.0));
                 ui.painter().rect_filled(row, 18.0, mix(s.card_hi, tint, 0.10));
-                ui.painter().rect_stroke(row, 18.0, Stroke::new(1.0, alpha(tint, 0.22)));
                 let connected = app.accounts.is_connected(provider);
                 let tex = match provider {
                     Provider::Spotify => app.brand_spotify.as_ref(),
@@ -353,12 +350,12 @@ fn draw_settings(app: &mut PixelPlayer, ctx: &Context) {
                     font_regular(12.0),
                     if this_connecting { mix(s.text_dim, tint, 0.25) } else { alpha(s.text_dim, 0.85) },
                 );
-                let (bg, hov, fg, outline) = if this_connecting || other_connecting {
-                    (mix(s.card_hi, tint, 0.08), mix(s.card_hi, tint, 0.08), alpha(s.text_dim, 0.55), alpha(tint, 0.18))
+                let (bg, hov, fg) = if this_connecting || other_connecting {
+                    (mix(s.card_hi, tint, 0.08), mix(s.card_hi, tint, 0.08), alpha(s.text_dim, 0.55))
                 } else if connected {
-                    (mix(s.card_hi, tint, 0.22), mix(s.card_hi, tint, 0.34), mix(s.text, tint, 0.10), alpha(tint, 0.36))
+                    (mix(s.card_hi, tint, 0.22), mix(s.card_hi, tint, 0.34), mix(s.text, tint, 0.10))
                 } else {
-                    (mix(s.card_hi, tint, 0.16), mix(s.card_hi, tint, 0.28), mix(s.text, tint, 0.08), alpha(tint, 0.30))
+                    (mix(s.card_hi, tint, 0.16), mix(s.card_hi, tint, 0.28), mix(s.text, tint, 0.08))
                 };
                 if pill_btn(ui, btn, btn_label, 12.5, bg, hov, fg, 14.0, None, ("set-acct", provider.id())).clicked() && !this_connecting && !other_connecting {
                     if connected {
@@ -367,13 +364,10 @@ fn draw_settings(app: &mut PixelPlayer, ctx: &Context) {
                         acts.push(Act::Connect(provider));
                     }
                 }
-                ui.painter().rect_stroke(btn, 14.0, Stroke::new(1.0, outline));
                 y += 36.0 + 5.0;
             }
             y -= 5.0;
-            y += 9.0;
-            ui.painter().line_segment([pos2(x, y), pos2(r, y)], Stroke::new(1.0, alpha(s.text, 0.08)));
-            y += 11.0;
+            y += 26.0;
 
             // ── volume ──
             text(ui.painter(), pos2(x, y), Align2::LEFT_TOP, "VOLUME", font_semi(12.0), alpha(s.primary, 0.95));
@@ -394,9 +388,7 @@ fn draw_settings(app: &mut PixelPlayer, ctx: &Context) {
                 app.settings.volume = app.volume;
                 app.settings.save();
             }
-            y += 24.0 + 8.0;
-            ui.painter().line_segment([pos2(x, y), pos2(r, y)], Stroke::new(1.0, alpha(s.text, 0.08)));
-            y += 11.0;
+            y += 24.0 + 26.0;
 
             // ── equalizer ──
             let eq_btn = Rect::from_min_size(pos2(r - 166.0, y), vec2(166.0, 36.0));
@@ -407,9 +399,7 @@ fn draw_settings(app: &mut PixelPlayer, ctx: &Context) {
             if pill_btn(ui, eq_btn, "Open equalizer", 14.0, s.card_hi, mix(s.card_hi, s.primary, 0.16), s.text, 18.0, Some((Icon::Equalizer, 0.42)), "set-eq").clicked() {
                 acts.push(Act::OpenEq);
             }
-            y += 36.0 + 8.0;
-            ui.painter().line_segment([pos2(x, y), pos2(r, y)], Stroke::new(1.0, alpha(s.text, 0.08)));
-            y += 11.0;
+            y += 36.0 + 26.0;
 
             // ── shortcuts (only when the window is tall enough to hold them) ──
             let foot_line_y = card.bottom() - 18.0 - 40.0 - 12.0;
@@ -426,7 +416,6 @@ fn draw_settings(app: &mut PixelPlayer, ctx: &Context) {
             if pill_btn(ui, reset_r, "Reset to default", 13.5, mix(s.card_hi, s.error, 0.16), mix(s.card_hi, s.error, 0.28), mix(s.text, s.error, 0.35), 20.0, None, "set-reset").clicked() {
                 acts.push(Act::Reset);
             }
-            ui.painter().rect_stroke(reset_r, 20.0, Stroke::new(1.0, alpha(s.error, 0.32)));
             let done_r = Rect::from_min_size(pos2(r - 96.0, fy), vec2(96.0, 40.0));
             if pill_btn(ui, done_r, "Done", 14.5, s.primary, mix(s.primary, WHITE, 0.15), s.on_primary, 20.0, None, "set-done").clicked() {
                 acts.push(Act::Close);

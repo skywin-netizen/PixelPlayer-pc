@@ -23,6 +23,7 @@ Grab `pixelplayer-pc.exe` (~8 MB, single file, no installer) from [Releases](htt
 - **Dynamic palette:** the whole UI adapts to the current cover's dominant hue (brand violet when idle).
 - **Screens:** Home (Your Mix, stats, Play/Shuffle, animated cover collage), Library (Songs / Albums / Artists, sorting, favorites), Search, Now Playing (wavy seek bar, shuffle, repeat, speed + volume capsule, EQ), Lyrics (tags or `.lrc`, synced/static), mini-player, settings.
 - **Formats:** MP3, FLAC, WAV, OGG/OGA (Vorbis), M4A/AAC, decoded without re-encoding. The container is detected from content, so an M4A/AAC file renamed to `.mp3` still scans and plays.
+- **Multichannel audio:** 5.1 and 7.1 tracks are sent to the matching speaker layout when the output device exposes one (WASAPI); on stereo devices surround is folded down to stereo instead of losing the centre and rear channels.
 - **SoundCloud & Spotify:** sign in from the welcome screen or Settings → Accounts (in-app sign-in window; cookies stay on your PC). Library → Cloud lists the account's playlists and liked tracks; SoundCloud tracks stream from the stream cache (DRM-protected Widevine-encrypted tracks are licensed and decrypted into the same cache automatically), Spotify playback is handed to the active Spotify device (Premium). Search also queries the connected provider and returns the same tracks as its own search. When a provider is connected and no local folder is chosen, Home offers Play / Shuffle instead of Choose folder.
 
 ## Hotkeys
@@ -88,6 +89,7 @@ GPL-3.0-or-later (`LICENSE`), inherited from PixelPlayer. Design and original ic
 - **Динамическая палитра:** интерфейс перестраивается под доминирующий оттенок текущей обложки (без трека — фирменный фиолетовый).
 - **Экраны:** Home (Your Mix, статистика, Play/Shuffle, коллаж обложек), Library (песни / альбомы / исполнители, сортировка, избранное), Search, Now Playing (волнистый прогресс, shuffle, repeat, капсула скорости и громкости, EQ), Lyrics (теги или `.lrc`, синхронизация/статичный текст), мини-плеер, настройки.
 - **Форматы:** MP3, FLAC, WAV, OGG/OGA (Vorbis), M4A/AAC без перекодирования. Контейнер определяется по содержимому, поэтому M4A/AAC-файл с расширением `.mp3` всё равно сканируется и играет.
+- **Многоканальный звук:** треки 5.1 и 7.1 выводятся на соответствующую раскладку колонок, если устройство вывода её поддерживает (WASAPI); на стереоустройствах объёмный звук сводится в стерео, а не теряет центральный и тыловые каналы.
 - **SoundCloud и Spotify:** вход с экрана приветствия или в Settings → Accounts (окно входа внутри приложения; cookies остаются на вашем ПК). Library → Cloud показывает плейлисты и лайкнутые треки аккаунта; треки SoundCloud идут через кэш потока (DRM-защищённые треки с Widevine-шифрованием лицензируются и расшифровываются в тот же кэш автоматически), воспроизведение Spotify передаётся на активное устройство Spotify (Premium). Поиск тоже запрашивает подключённого провайдера и возвращает те же треки, что и его собственный поиск. Если провайдер подключён, а локальная папка не выбрана, Home показывает Play / Shuffle вместо Choose folder.
 
 ## Горячие клавиши

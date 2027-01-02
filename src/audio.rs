@@ -2,8 +2,9 @@
 // Decoding is pure Rust (Symphonia: FLAC, MP3, AAC/M4A, Ogg Vorbis, WAV).
 
 use crate::eq::{EqParams, EqShared, EqSource};
+use rodio::cpal::traits::{DeviceTrait, HostTrait};
 use rodio::source::SeekError as RodioSeekError;
-use rodio::{OutputStream, OutputStreamHandle, Sink, Source};
+use rodio::{OutputStream, OutputStreamHandle, Sink, Source, SupportedStreamConfig};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
@@ -576,10 +577,283 @@ impl<S: Source<Item = i16>> Source for SpeedSource<S> {
     }
 }
 
+/// Positions of one decoded sample inside a standard speaker layout.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Spk {
+    Fl,
+    Fr,
+    Fc,
+    Lfe,
+    Bl,
+    Br,
+    Sl,
+    Sr,
+    Bc,
+    Extra,
+}
+
+fn speaker_layout(ch: usize) -> Vec<Spk> {
+    match ch {
+        1 => vec![Spk::Fc],
+        2 => vec![Spk::Fl, Spk::Fr],
+        3 => vec![Spk::Fl, Spk::Fr, Spk::Fc],
+        4 => vec![Spk::Fl, Spk::Fr, Spk::Bl, Spk::Br],
+        5 => vec![Spk::Fl, Spk::Fr, Spk::Fc, Spk::Bl, Spk::Br],
+        6 => vec![Spk::Fl, Spk::Fr, Spk::Fc, Spk::Lfe, Spk::Bl, Spk::Br],
+        7 => vec![Spk::Fl, Spk::Fr, Spk::Fc, Spk::Lfe, Spk::Bl, Spk::Br, Spk::Bc],
+        8 => vec![Spk::Fl, Spk::Fr, Spk::Fc, Spk::Lfe, Spk::Bl, Spk::Br, Spk::Sl, Spk::Sr],
+        n => {
+            let mut v = vec![Spk::Fl, Spk::Fr];
+            v.extend(std::iter::repeat(Spk::Extra).take(n.saturating_sub(2)));
+            v.truncate(n);
+            v
+        }
+    }
+}
+
+/// Per-source-channel routing table: `routes[src]` lists `(dst_channel, gain)`.
+fn speaker_routes(src: &[Spk], dst: &[Spk]) -> Vec<Vec<(usize, f32)>> {
+    const HALF: f32 = 0.707_106_78;
+    let mut routes = vec![Vec::new(); src.len()];
+    let pos = |k: Spk| dst.iter().position(|&d| d == k);
+    let add = |routes: &mut Vec<Vec<(usize, f32)>>, si: usize, kind: Spk, gain: f32| {
+        if let Some(di) = pos(kind) {
+            routes[si].push((di, gain));
+        }
+    };
+    if src.len() == 1 {
+        // Mono goes to both front speakers unchanged, like a dual-mono record.
+        add(&mut routes, 0, Spk::Fl, 1.0);
+        add(&mut routes, 0, Spk::Fr, 1.0);
+        if routes[0].is_empty() && !dst.is_empty() {
+            routes[0].push((0, 1.0));
+        }
+        return routes;
+    }
+    let has_back = src.contains(&Spk::Bl) || src.contains(&Spk::Br);
+    let has_side = src.contains(&Spk::Sl) || src.contains(&Spk::Sr);
+    // 7.1 folds two surround pairs into stereo at a lower per-pair gain than 5.1.
+    let surround = if has_back && has_side { 0.5 } else { HALF };
+    for (si, &kind) in src.iter().enumerate() {
+        match kind {
+            Spk::Fl | Spk::Fr => add(&mut routes, si, kind, 1.0),
+            Spk::Fc => {
+                if pos(Spk::Fc).is_some() {
+                    add(&mut routes, si, Spk::Fc, 1.0);
+                } else {
+                    add(&mut routes, si, Spk::Fl, HALF);
+                    add(&mut routes, si, Spk::Fr, HALF);
+                }
+            }
+            Spk::Lfe => add(&mut routes, si, Spk::Lfe, 1.0),
+            Spk::Bl | Spk::Sl => {
+                if pos(kind).is_some() {
+                    add(&mut routes, si, kind, 1.0);
+                } else if kind == Spk::Sl && pos(Spk::Bl).is_some() {
+                    add(&mut routes, si, Spk::Bl, HALF);
+                } else if kind == Spk::Bl && pos(Spk::Sl).is_some() {
+                    add(&mut routes, si, Spk::Sl, HALF);
+                } else {
+                    add(&mut routes, si, Spk::Fl, surround);
+                }
+            }
+            Spk::Br | Spk::Sr => {
+                if pos(kind).is_some() {
+                    add(&mut routes, si, kind, 1.0);
+                } else if kind == Spk::Sr && pos(Spk::Br).is_some() {
+                    add(&mut routes, si, Spk::Br, HALF);
+                } else if kind == Spk::Br && pos(Spk::Sr).is_some() {
+                    add(&mut routes, si, Spk::Sr, HALF);
+                } else {
+                    add(&mut routes, si, Spk::Fr, surround);
+                }
+            }
+            Spk::Bc => {
+                if pos(Spk::Bc).is_some() {
+                    add(&mut routes, si, Spk::Bc, 1.0);
+                } else if pos(Spk::Bl).is_some() && pos(Spk::Br).is_some() {
+                    add(&mut routes, si, Spk::Bl, HALF);
+                    add(&mut routes, si, Spk::Br, HALF);
+                } else {
+                    add(&mut routes, si, Spk::Fl, 0.5);
+                    add(&mut routes, si, Spk::Fr, 0.5);
+                }
+            }
+            Spk::Extra => {}
+        }
+        if routes[si].is_empty() && kind == Spk::Extra && dst.len() <= 2 && !dst.is_empty() {
+            // Unknown channel on a stereo device: fold it into the front pair. Known channels
+            // with no slot on the target (LFE on stereo, centre on 1.0) are intentionally dropped.
+            let g = 0.5;
+            routes[si].push((0, g));
+            if dst.len() > 1 {
+                routes[si].push((1, g));
+            }
+        }
+    }
+    routes
+}
+
+/// Maps decoded frames from the file's channel layout to the output device's layout:
+/// untouched when counts match, padded when the device has more speakers, folded down with
+/// -3 dB centre/surround weights (LFE dropped) when the device is stereo or has fewer speakers.
+struct SpeakerMix<S: Source<Item = i16>> {
+    inner: S,
+    src_ch: usize,
+    dst_ch: usize,
+    routes: Vec<Vec<(usize, f32)>>,
+    frame_in: Vec<i16>,
+    acc: Vec<f32>,
+    frame_out: Vec<i16>,
+    out_pos: usize,
+}
+
+impl<S: Source<Item = i16>> SpeakerMix<S> {
+    fn new(inner: S, dst_ch: usize) -> Self {
+        let src_ch = inner.channels().max(1) as usize;
+        let dst_ch = dst_ch.max(1);
+        let routes = if src_ch == dst_ch {
+            (0..dst_ch).map(|i| vec![(i, 1.0)]).collect()
+        } else {
+            speaker_routes(&speaker_layout(src_ch), &speaker_layout(dst_ch))
+        };
+        Self {
+            inner,
+            src_ch,
+            dst_ch,
+            routes,
+            frame_in: vec![0; src_ch],
+            acc: vec![0.0; dst_ch],
+            frame_out: vec![0; dst_ch],
+            out_pos: dst_ch,
+        }
+    }
+}
+
+impl<S: Source<Item = i16>> Iterator for SpeakerMix<S> {
+    type Item = i16;
+
+    fn next(&mut self) -> Option<i16> {
+        if self.out_pos >= self.dst_ch {
+            for slot in self.frame_in.iter_mut() {
+                *slot = self.inner.next()?;
+            }
+            self.acc.fill(0.0);
+            for (si, &sample) in self.frame_in.iter().enumerate() {
+                if sample == 0 {
+                    continue;
+                }
+                let v = sample as f32;
+                for &(di, gain) in &self.routes[si] {
+                    self.acc[di] += v * gain;
+                }
+            }
+            for (di, &a) in self.acc.iter().enumerate() {
+                self.frame_out[di] = a.round().clamp(i16::MIN as f32, i16::MAX as f32) as i16;
+            }
+            self.out_pos = 0;
+        }
+        let sample = self.frame_out[self.out_pos];
+        self.out_pos += 1;
+        Some(sample)
+    }
+}
+
+impl<S: Source<Item = i16>> Source for SpeakerMix<S> {
+    fn current_frame_len(&self) -> Option<usize> {
+        // Keep reported chunks frame-aligned for the target layout so rodio's channel
+        // converter never restarts mid-frame when it splits the stream into buffers.
+        let frames_samples = match self.inner.current_frame_len() {
+            Some(n) if n >= self.src_ch => (n / self.src_ch) * self.dst_ch,
+            _ => 4096 * self.dst_ch,
+        };
+        Some(frames_samples)
+    }
+    fn channels(&self) -> u16 {
+        self.dst_ch as u16
+    }
+    fn sample_rate(&self) -> u32 {
+        self.inner.sample_rate()
+    }
+    fn total_duration(&self) -> Option<Duration> {
+        self.inner.total_duration()
+    }
+    fn try_seek(&mut self, pos: Duration) -> Result<(), RodioSeekError> {
+        self.inner.try_seek(pos)?;
+        self.out_pos = self.dst_ch;
+        Ok(())
+    }
+}
+
+/// Opens the default output device in its highest supported channel layout (2.0, 5.1, 7.1 …).
+/// When the device only exposes stereo, `SpeakerMix` handles the fold-down instead of rodio.
+fn open_output_stream() -> Result<(OutputStream, OutputStreamHandle, u16), String> {
+    let host = rodio::cpal::default_host();
+    let device = host
+        .default_output_device()
+        .ok_or_else(|| "No audio output device found".to_owned())?;
+    let default_cfg = device.default_output_config().ok();
+    let default_rate = default_cfg.as_ref().map(|c| c.sample_rate().0).unwrap_or(48_000);
+    let default_channels = default_cfg.as_ref().map(|c| c.channels()).unwrap_or(2);
+
+    let mut candidates: Vec<(u16, u32, bool, SupportedStreamConfig)> = Vec::new();
+    let mut push = |cfg: SupportedStreamConfig, is_default: bool| {
+        let ch = cfg.channels();
+        let rate = cfg.sample_rate().0;
+        if ch < 2 || ch > 16 {
+            return;
+        }
+        if candidates.iter().any(|(c, r, _, _)| *c == ch && *r == rate) {
+            return;
+        }
+        candidates.push((ch, rate, is_default, cfg));
+    };
+    if let Some(cfg) = default_cfg.clone() {
+        push(cfg, true);
+    }
+    if let Ok(ranges) = device.supported_output_configs() {
+        for range in ranges {
+            let min = range.min_sample_rate().0;
+            let max = range.max_sample_rate().0;
+            let rate = if min <= 48_000 && 48_000 <= max {
+                48_000
+            } else if min <= 44_100 && 44_100 <= max {
+                44_100
+            } else {
+                max
+            };
+            push(range.with_sample_rate(rodio::cpal::SampleRate(rate)), false);
+        }
+    }
+    let rate_rank = |r: u32, is_default: bool| -> u8 {
+        if is_default || r == default_rate {
+            0
+        } else if r == 48_000 {
+            1
+        } else if r == 44_100 {
+            2
+        } else {
+            3
+        }
+    };
+    candidates.sort_by(|a, b| {
+        b.0.cmp(&a.0)
+            .then_with(|| rate_rank(a.1, a.2).cmp(&rate_rank(b.1, b.2)))
+    });
+    for (ch, _, _, cfg) in candidates {
+        if let Ok((stream, handle)) = OutputStream::try_from_device_config(&device, cfg) {
+            return Ok((stream, handle, ch));
+        }
+    }
+    let (stream, handle) = OutputStream::try_default().map_err(|e| format!("No audio output device: {e}"))?;
+    Ok((stream, handle, default_channels))
+}
+
 pub struct AudioEngine {
     _stream: OutputStream,
     handle: OutputStreamHandle,
     sink: Sink,
+    output_channels: u16,
     volume: f32,
     eq: Arc<EqShared>,
     speed: Arc<SpeedShared>,
@@ -587,8 +861,7 @@ pub struct AudioEngine {
 
 impl AudioEngine {
     pub fn new(volume: f32, speed: f32) -> Result<Self, String> {
-        let (stream, handle) =
-            OutputStream::try_default().map_err(|e| format!("No audio output device: {e}"))?;
+        let (stream, handle, output_channels) = open_output_stream()?;
         let sink = Sink::try_new(&handle).map_err(|e| format!("Audio sink failed: {e}"))?;
         sink.set_volume(volume);
         sink.pause();
@@ -596,10 +869,16 @@ impl AudioEngine {
             _stream: stream,
             handle,
             sink,
+            output_channels,
             volume,
             eq: Arc::new(EqShared::new(EqParams::default())),
             speed: Arc::new(SpeedShared::new(speed)),
         })
+    }
+
+    /// Channel count the mixer runs at (2 for stereo devices, 6 for 5.1, 8 for 7.1 …).
+    pub fn output_channels(&self) -> u16 {
+        self.output_channels
     }
 
     /// Push new equalizer parameters; a track that is already playing picks them up live.
@@ -619,13 +898,14 @@ impl AudioEngine {
     pub fn play_file(&mut self, path: &Path) -> Result<Option<f64>, String> {
         let source = SymphoniaSource::open(path)?;
         let dur = source.total_duration().map(|d| d.as_secs_f64());
+        let mixed = SpeakerMix::new(source, self.output_channels as usize);
         self.sink.stop();
         self.speed.set_position(0.0);
         // A fresh sink after stop() guarantees clean seek state.
         self.sink = Sink::try_new(&self.handle).map_err(|e| format!("Audio sink failed: {e}"))?;
         self.sink.set_volume(self.volume);
         self.sink
-            .append(SpeedSource::new(EqSource::new(source, self.eq.clone()), self.speed.clone()));
+            .append(SpeedSource::new(EqSource::new(mixed, self.eq.clone()), self.speed.clone()));
         self.sink.play();
         Ok(dur)
     }
@@ -665,6 +945,98 @@ impl AudioEngine {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rodio::buffer::SamplesBuffer;
+
+    fn mixed(frames: &[i16], src_ch: u16, dst_ch: u16) -> Vec<i16> {
+        let src = SamplesBuffer::new(src_ch, 48_000, frames.to_vec());
+        SpeakerMix::new(src, dst_ch as usize).collect()
+    }
+
+    #[test]
+    fn speaker_mix_keeps_surround_layout_native_and_pads_to_7_1() {
+        let frame = [100i16, 200, 300, 400, 500, 600];
+        assert_eq!(mixed(&frame, 6, 6), frame, "5.1 stays 5.1");
+        assert_eq!(
+            mixed(&frame, 6, 8),
+            vec![100, 200, 300, 400, 500, 600, 0, 0],
+            "5.1 on a 7.1 device keeps every speaker, sides silent"
+        );
+    }
+
+    #[test]
+    fn speaker_mix_downmixes_5_1_to_stereo_without_dropping_centre_and_rears() {
+        let frame = [1000i16, 2000, 3000, 4000, 5000, 6000];
+        let out = mixed(&frame, 6, 2);
+        let l = 1000.0 + 3000.0 * 0.70710678 + 5000.0 * 0.70710678;
+        let r = 2000.0 + 3000.0 * 0.70710678 + 6000.0 * 0.70710678;
+        assert_eq!(out.len(), 2);
+        assert!((out[0] as f32 - l).abs() <= 1.5, "left {l}, got {}", out[0]);
+        assert!((out[1] as f32 - r).abs() <= 1.5, "right {r}, got {}", out[1]);
+    }
+
+    #[test]
+    fn speaker_mix_folds_7_1_sides_into_5_1_backs() {
+        let frame = [100i16, 200, 300, 400, 500, 600, 700, 800];
+        let out = mixed(&frame, 8, 6);
+        assert_eq!(&out[..4], &[100, 200, 300, 400]);
+        assert!((out[4] as f32 - (500.0 + 700.0 * 0.70710678)).abs() <= 1.5);
+        assert!((out[5] as f32 - (600.0 + 800.0 * 0.70710678)).abs() <= 1.5);
+    }
+
+    #[test]
+    fn speaker_mix_quad_to_surround_keeps_rears_in_rear_slots() {
+        let frame = [10i16, 20, 30, 40];
+        assert_eq!(mixed(&frame, 4, 6), vec![10, 20, 0, 0, 30, 40]);
+        assert_eq!(mixed(&[10i16, 20], 2, 6), vec![10, 20, 0, 0, 0, 0]);
+        // 5.1 on a stereo device drops LFE but keeps every other speaker in the fold-down.
+        let out = mixed(&[1000, 2000, 0, 4000, 0, 0], 6, 2);
+        assert_eq!(out, vec![1000, 2000]);
+    }
+
+    #[test]
+    fn speaker_mix_mono_and_report_frame_alignment() {
+        assert_eq!(mixed(&[1234i16], 1, 2), vec![1234, 1234]);
+        let src = SamplesBuffer::new(6, 48_000, vec![0i16; 6 * 100]);
+        let mix = SpeakerMix::new(src, 2);
+        assert_eq!(mix.channels(), 2);
+        assert_eq!(mix.count(), 200);
+    }
+
+    struct Chunked {
+        inner: SamplesBuffer<i16>,
+    }
+
+    impl Iterator for Chunked {
+        type Item = i16;
+        fn next(&mut self) -> Option<i16> {
+            self.inner.next()
+        }
+    }
+
+    impl Source for Chunked {
+        fn current_frame_len(&self) -> Option<usize> {
+            Some(600)
+        }
+        fn channels(&self) -> u16 {
+            self.inner.channels()
+        }
+        fn sample_rate(&self) -> u32 {
+            self.inner.sample_rate()
+        }
+        fn total_duration(&self) -> Option<Duration> {
+            self.inner.total_duration()
+        }
+    }
+
+    #[test]
+    fn speaker_mix_current_frame_len_scales_to_destination_layout() {
+        let src = Chunked { inner: SamplesBuffer::new(6, 48_000, vec![0i16; 6 * 100]) };
+        let mix = SpeakerMix::new(src, 2);
+        assert_eq!(mix.current_frame_len(), Some(200));
+        let src = Chunked { inner: SamplesBuffer::new(6, 48_000, vec![0i16; 6 * 100]) };
+        let mix = SpeakerMix::new(src, 8);
+        assert_eq!(mix.current_frame_len(), Some(800));
+    }
 
     #[test]
     fn engine_plays_wav_and_position_advances() {

@@ -522,7 +522,8 @@ fn build_icon_coverage(icon: Icon, res: usize) -> Vec<f32> {
             stroke_path(&mut cov, &["M14.95 14.95L19.6 19.6"], 1.95, res);
         }
         Icon::SearchFilled => {
-            fill_circle(&mut cov, 10.4, 10.4, 6.1, 0.18, res);
+            // Filled state thickens the ring and handle only; the lens stays transparent so the
+            // tab pill does not show a lighter disc inside the magnifier.
             stroke_circle(&mut cov, 10.4, 10.4, 6.1, 2.65, res);
             stroke_path(&mut cov, &["M15.0 15.0L19.6 19.6"], 2.8, res);
         }

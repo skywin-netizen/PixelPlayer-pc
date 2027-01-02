@@ -42,11 +42,11 @@ BEGIN
     BLOCK "040904b0"
     BEGIN
       VALUE "FileDescription", "PixelPlayer for PC"
-      VALUE "FileVersion", "0.1.9.0"
+      VALUE "FileVersion", "0.2.0.0"
       VALUE "InternalName", "pixelplayer-pc"
       VALUE "OriginalFilename", "pixelplayer-pc.exe"
       VALUE "ProductName", "PixelPlayer for PC"
-      VALUE "ProductVersion", "0.1.9.0"
+      VALUE "ProductVersion", "0.2.0.0"
     END
   END
   BLOCK "VarFileInfo"
